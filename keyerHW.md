@@ -2,6 +2,8 @@
 
 Two supported builds share one circuit and one firmware. Neither is a prototype or a stepping stone: the **Nano build** is a permanent option for anyone who already owns a Nano or does not want to solder SMD, and the **PCB build** is the finished article for a kit.
 
+A third, optional variant — **Rev C** — adds a USB 2.0 hub to the PCB build for phones with a single USB port. It is a nice-to-have, built only after Rev B is validated, and it changes no firmware, pin, or protocol.
+
 The serial contract is in [`keyer_protocol.md`](keyer_protocol.md); the software that runs on this is in [`keyerFW.md`](keyerFW.md).
 
 ---
@@ -9,6 +11,7 @@ The serial contract is in [`keyer_protocol.md`](keyer_protocol.md); the software
 ## Design constraints
 
 - One circuit, two MCUs, both supported long-term. **Rev A** is an ATmega328P on an Arduino Nano; **Rev B** is an ATtiny1614 on a custom board.
+- **Rev C** is the Rev B circuit plus a USB 2.0 hub, for a phone or tablet with one USB port. It is optional, gated on Rev B working, and adds no MCU pin, timer, or protocol change.
 - Rev B is an **ATtiny1614** (SOIC-14, 5 V): 16 KB flash, 2 KB SRAM, 12 I/O, **hardware USART**, and a factory-calibrated internal oscillator — no crystal.
 - Rev A is an **ATmega328P** on a Nano: 32 KB flash, 2 KB SRAM, 23 I/O, hardware USART, and a 16 MHz crystal on the board. More of everything than this project needs, and no SMD work to get there.
 - Both have a hardware USART, so there is no bit-banged serial on either build. That is what lets one firmware serve both.
@@ -16,21 +19,22 @@ The serial contract is in [`keyer_protocol.md`](keyer_protocol.md); the software
 - Must key the radio **without** a ground loop or a shared ground with the host PC. Opto-isolation on the key line.
 - Electrically the keyer is interchangeable with a straight key: one signal line that closes to ground. The radio is configured for a straight key and handles its own transmit switching.
 - Timing-critical: element timing must never depend on USB latency. The host sends text; the Keyer owns all timing.
+- On Rev C, the hub is bus-powered from the phone: **100 mA per downstream port**, and the phone cannot charge while it is the host. Charge-through is out of scope.
 - No pin may exist only for Arduino convenience — the pin contract has to survive leaving the framework.
 
 ---
 
 ## Which build
 
-| | Rev A — Nano build | Rev B — PCB build |
-| --- | --- | --- |
-| For | A Nano already in the drawer; a first build; anyone avoiding SMD | A finished, small, single-cable device |
-| Assembly | Breadboard, protoboard or stripboard — through-hole only | SMD kit; MCU and bridge are SOIC/SOP |
-| Single-unit cost | ~$3–5 for a Nano clone, bridge included | Parts plus PCB; the ATtiny1614 itself is about $0.90 |
-| Wins on | Cost of entry, buildable tonight, reuses a spare board | Size, one cable, no auto-reset, no bootloader, no EOL part |
-| Loses on | Auto-reset on connect, bulk, Arduino pin names | SMD assembly, needs a UPDI adapter, Rev B's 16 KB vs 32 KB |
+| | Rev A — Nano build | Rev B — PCB build | Rev C — hub variant |
+| --- | --- | --- | --- |
+| For | A Nano already in the drawer; a first build; anyone avoiding SMD | A finished, small, single-cable device | A phone/tablet with one USB port and a USB keyboard; one cable, no dongle |
+| Assembly | Breadboard, protoboard or stripboard — through-hole only | SMD kit; MCU and bridge are SOIC/SOP | Rev B plus a hub section; another 0.635 mm QSOP part; pre-solder it |
+| Single-unit cost | ~$3–5 for a Nano clone, bridge included | Parts plus PCB; the ATtiny1614 itself is about $0.90 | Rev B parts plus ~$2–3.50 for the hub section |
+| Wins on | Cost of entry, buildable tonight, reuses a spare board | Size, one cable, no auto-reset, no bootloader, no EOL part | Keyboard and keyer on one phone port; also a 2-port hub on a PC |
+| Loses on | Auto-reset on connect, bulk, Arduino pin names | SMD assembly, needs a UPDI adapter, Rev B's 16 KB vs 32 KB | Size, 100 mA/port, no phone charging, a phone compatibility matrix |
 
-They are electrically interchangeable and speak the same protocol, so the app cannot tell them apart. That is the point: a builder picks by what is in their parts box, not by what the project is willing to support.
+They are electrically interchangeable and speak the same protocol, so the app cannot tell them apart. That is the point: a builder picks by what is in their parts box, not by what the project is willing to support. Rev C is the same keyer behind a hub: the protocol is identical, but the app's USB layer must tolerate the extra enumeration step.
 
 ---
 
@@ -42,7 +46,7 @@ A Nano with the opto and jacks wired off-board, on a breadboard, protoboard, or 
 
 ### Rev B — PCB build
 
-Bare ATtiny1614, no Arduino board, same firmware. This is an **SMD kit**: DIP was dropped because the USB-C receptacle and bridge chip were SMD regardless, so a fully through-hole board was never achievable. Everything is 1.27 mm pitch or coarser except the USB-C connector.
+Bare ATtiny1614, no Arduino board, same firmware. This is an **SMD kit**: DIP was dropped because the USB-C receptacle and bridge chip were SMD regardless, so a fully through-hole board was never achievable. Everything is 1.27 mm pitch or coarser except the USB-C connector (Rev C adds one 0.635 mm hub part).
 
 - **MCU**: ATtiny1614 in **SOIC-14**, hand-solderable at 1.27 mm pitch. No socket, so a damaged chip is rework rather than a swap — include spares in the kit.
 - **Clock**: none. The internal oscillator is factory-calibrated and comfortably tight for a hardware UART at 19200. If field units ever show framing errors a crystal footprint can be added later; the design does not depend on one.
@@ -55,6 +59,95 @@ Bare ATtiny1614, no Arduino board, same firmware. This is an **SMD kit**: DIP wa
 - **Test points** on KEY, sidetone, and UART TX/RX. A **0 Ω jumper** in series with the opto drive, so a dead opto can be bypassed while debugging.
 - **Mechanical**: 3.5 mm jacks on the panel edges (paddle, key, phones), a 12 mm hole or grille over the piezo, mounting holes, silkscreen labels on every pin.
 - **Design**: 2-layer, 1.6 mm, KiCad, fabricated at a common low-volume fab service.
+
+### Rev C — hub variant *(optional, after Rev B is validated)*
+
+Rev C is **not a third circuit**. It is the Rev B board plus a USB 2.0 hub, for the phone-with-one-port case: the phone's only USB-C port goes to the keyer, and the keyboard plugs into the keyer. It is a nice-to-have, gated on Rev B working — validate Rev B's ATtiny1614, CH340C, USB-C, opto, sidetone, and UPDI first. Do not design Rev C before Rev B is proven, and do not let Rev C become a prerequisite for Rev B.
+
+**Architecture.** Phone (host) → USB-C → hub upstream → port 1: CH340C → USART0; port 2: USB-A keyboard; port 3: USB-A spare (unpopulated or fitted). The MCU, firmware, pin contract, and serial protocol are unchanged.
+
+**Hub IC.** **CH334R** in QSOP-16 (0.635 mm): 4-port USB 2.0 high-speed, MTT, 5 V input with internal 3.3 V LDO, 12 MHz crystal with internal load caps, internal upstream pull-up and downstream pull-downs, GANG or per-port power/overcurrent. Populate two downstream ports. Avoid CH334X (24 MHz, no GANG, 3.3 V-only) and CH334P (3.3 V-only, QFN); CH334S/X/Q/L are not recommended for new designs. USB2512B is the Digi-Key-friendly alternative but is QFN-36, needs a 24 MHz crystal and configuration, and costs 3–5× more. SL2.1A is cheaper (~$0.12–0.25) but the documentation and temperature range are weaker; not the kit part.
+
+**Upstream port.** The existing USB-C receptacle and its 5.1 kΩ CC1/CC2 pulldowns are already a UFP, exactly what a hub upstream port presents. No change. Silkscreen it **PHONE/PC**.
+
+**Downstream ports.** Two **USB-A** receptacles for ports 2 and 3. USB-A avoids USB-C Rp/CC and orientation muxing for a kit, and a keyboard cable just plugs in. Port 1 is the CH340C, permanently attached; port 2 is the keyboard. If you want USB-C downstream instead, add 56 kΩ Rp on CC1/CC2 to VBUS and tie A6/B6 and A7/B7 for USB 2.0-only — a few parts, but more ways to get it wrong.
+
+**Power.** Bus-powered from the phone. USB 2.0 gives a bus-powered hub 500 mA total and only **100 mA per downstream port**. Configure the hub as bus-powered (PSELF/EEPROM) so the host budgets it correctly. The budget:
+
+| Load | Current |
+| --- | --- |
+| CH334R | ~85 mA max |
+| CH340C | ~20 mA |
+| ATtiny1614 + LED | ~13 mA |
+| Two downstream ports | 100 mA each |
+| **Total** | **~320 mA of 500 mA** |
+
+A normal keyboard (<100 mA) is fine; a backlit/gaming keyboard or a 2.5" HDD that asks for 500 mA will be refused or fail to enumerate. Keep the existing 500 mA polyfuse, add 220 µF bulk on the 5 V rail and a soft-start/GANG load switch so downstream hot-plug does not trip the phone's OTG current limit. The phone cannot charge while it is the host; charge-through needs USB PD role swap and is out of scope.
+
+**Compound device.** The CH340C is permanently attached to downstream port 1, so the hub should report itself as a compound device with that port non-removable. CH334 can do this with an external 24C02 EEPROM (or factory configuration). Without it the host treats the CH340 as removable; usually harmless, but it is a spec-correctness issue and one more "safely eject" annoyance. Optional $0.05 EEPROM and two resistors.
+
+**CH340C supply.** Keep the CH340C on **5 V**, as in Rev B. At 5 V its USB pins are 3.3 V-compatible, so it talks to the hub directly. Do **not** move it to the hub's 3.3 V rail unless the UART is level-shifted; its RX would then see 5 V from the ATtiny TX.
+
+**Clock.** Use the 12 MHz crystal. CH334 can run crystal-free from an internal RC, but only 0–70 °C and with deviations from the USB spec; a field keyer in winter is at the edge. The crystal is ~$0.10.
+
+**ESD.** The CH334 has 6 kV ESD on the USB pins (Class 3A); add a USBLC6-2 per exposed downstream port as cheap insurance.
+
+**Layout.** This is the first 480 Mbps pair on the board. Route the upstream and downstream pairs as 90 Ω differential, matched, over a solid ground, with no stubs or layer swaps; keep the crystal close to the hub and away from the USB pairs and the opto/key line. 2-layer is possible at these short lengths but a 4-layer board is easier and better for EMI; the cost delta is small at low volume. Keep the hub section away from the key line, and be ready to add a ferrite on the upstream cable if RFI shows up near the receiver.
+
+**Mechanical.** Two USB-A cutouts and ~15–25 mm more board on one edge. The keyer stops being a tiny inline device and becomes a small dock; that is the product decision, not a BOM line. Label the ports **PHONE/PC** and **KEYBOARD**.
+
+**Kit difficulty.** The CH334R is QSOP-16 at 0.635 mm, finer than the Rev B 1.27 mm claim. Offer it pre-soldered with the MCU, CH340C, and USB-C. The BOM adds ~15–20 parts.
+
+**App/protocol impact.** None on the wire; `keyer_protocol.md` is unchanged. But the CH340 now appears **after** the hub enumerates, so the app's serial adapter must re-scan/poll instead of assuming the device is present at attach, and must target the CH340 (1A86:7523), not the hub's WCH VID/PID. If the keyboard is hot-plugged mid-send and the hub resets, the app sees the port drop; it should auto-reconnect after the protocol's "port pulled" handling. The 2 s `READY`/`ID?` tolerance already covers the extra enumeration time. Verify the chosen Android USB-serial plugin lists devices behind a hub (`UsbManager.getDeviceList()` does).
+
+**Cost.** At LCSC prices:
+
+| Item | Part / note | ~1–10 qty | ~500 qty |
+| --- | --- | --- | --- |
+| Hub IC | CH334R, QSOP-16 | $0.46–0.57 | $0.30 |
+| Clock | 12 MHz 3225 crystal | $0.10 | $0.06 |
+| Passives | 0.1 µF ×2, 1 µF, 10 µF, 220 µF, resistors | $0.15 | $0.08 |
+| Downstream | 2× USB-A receptacles | $0.20–0.40 | $0.15 |
+| Port power | load switch or P-FET + resistors | $0.15–0.40 | $0.10 |
+| ESD | 2× USBLC6-2 | $0.30 | $0.15 |
+| Optional EEPROM | 24C02 + 2 resistors | $0.06 | $0.04 |
+| PCB | +~400–800 mm²; 2-layer possible, 4-layer recommended | $0.50–1.50 | $0.30 |
+| **Total** | | **~$1.90–3.50** | **~$1.20–1.60** |
+
+Add ~$1–2 if the assembler places the hub; kit price adder ~$5–10. A commodity USB-C hub dongle is $8–20, so integrated wins on UX and long-run cost, not on first-unit cost.
+
+**Complexity.**
+
+| Area | Effort | Why |
+| --- | --- | --- |
+| Schematic | Low | Reference design; ~15–20 added parts |
+| Layout | Moderate | First 480 Mbps pairs: 90 Ω, matched, solid ground, crystal placement |
+| Bring-up | Moderate | Enumeration, port power, hot-plug, phone quirks |
+| Firmware | None | Hub is autonomous; no new pins |
+| App | Small | CH340 appears after the hub; re-scan and target the right device |
+| Mechanical | Small–moderate | Two USB-A cutouts, board grows, clear labels |
+| Overall | **3/5** | ~20–40 hours plus a phone test matrix |
+
+**Risks.**
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Phone does not support hubs | Keyer invisible behind the hub | Test two or three phones before the PCB; Rev B remains the fallback |
+| Phone supplies only 100 mA in host mode | Rail droops, ATtiny resets | Most phones supply 500 mA; test; self-powered option later |
+| Keyboard asks for >100 mA | Device refused or fails to enumerate | Document low-power keyboards; self-powered hub for high-power devices |
+| Inrush trips the phone's OTG limit | Hub fails to enumerate | Soft-start load switch, 220 µF after the switch, test |
+| Hub resets on hot-plug | CH340 drops mid-send | App reconnects; protocol's "port pulled" handling; test |
+| 480 Mbps layout / RFI | Enumeration errors, receiver noise | 90 Ω pairs, solid ground, 4-layer, crystal placement, ferrite |
+| No charging while host | Phone battery drains in the field | Power bank; PD charge-through is out of scope |
+| 0.635 mm QSOP | Kit difficulty | Pre-solder the hub |
+
+**Before committing the PCB.** Test the target phones, a plain keyboard, a backlit keyboard, hot-plug during a send, a USB flash drive, charger-only into the upstream port, and RFI near the radio. Check the phone's OTG current budget: a battery-powered host is allowed to supply only 100 mA, and the hub + CH340 + ATtiny baseline is already ~113 mA before any keyboard. Most Android phones supply 500 mA; test the ones you care about.
+
+**Alternatives.** A commodity USB-C hub dongle ($8–20, zero design); a Bluetooth keyboard (zero hardware, keeps the single port free, but not a mechanical USB keyboard); or a separate "dock" board with the hub and USB-A ports that the keyer plugs into (no 0 Ω mux, preserves the small Rev B). A self-powered hub (external 5 V input, ORing diode/ideal diode, hub strapped self-powered) lifts the 100 mA/port limit but adds a connector and power path; charge-through to the phone needs PD role swap and is a much bigger design, so do not promise it in v1.
+
+**Gating.** Build Rev C only after Rev B is validated on real hardware: ATtiny1614 fuses/UPDI, CH340C enumeration, USB-C, opto, sidetone, and the auto-reset jumper. Rev B remains the supported baseline; Rev C is an optional expansion.
+
+**Impact on other documents.** `keyer_protocol.md` is unchanged. `plan.md` should record Rev C as an optional variant and add a risk row for phone hub compatibility and 100 mA/port; `logger.md`/`loggerUI.md` need the "hub present, serial device not yet enumerated" state and a re-scan; `keyerFW.md` is unchanged.
 
 ---
 
@@ -70,6 +163,14 @@ Bare ATtiny1614, no Arduino board, same firmware. This is an **SMD kit**: DIP wa
                 │ key drive → opto → key line out  │
                 │ sidetone ← timer output          │
                 └──────────────────────────────────┘
+```
+
+Rev C adds a hub between the USB-C port and the bridge; the MCU side is unchanged:
+
+```
+  phone ── USB-C ──► CH334R hub ──┬─ port 1: CH340C → USART0 (ATtiny1614)
+  (host)            (upstream UFP)├─ port 2: USB-A  (keyboard)
+                                  └─ port 3: USB-A  (spare)
 ```
 
 ---
@@ -89,6 +190,8 @@ The contract is by **role**. Port assignments are chosen in the schematic and re
 | Serial TX / RX | output / input | 2 | USART0 |
 | UPDI | — | 1 | PA0, reserved from day one |
 | Spare | — | 3 | Broken out to pads |
+
+Rev C adds no roles. The hub, the CH340C, and the downstream ports are outside the MCU; the ATtiny still sees only USART0.
 
 Nine roles are used. On Rev B's 14-pin part that leaves three spares; Rev A has pins to burn. Spending one on the buzzer would buy software selection at the cost of a PNP high-side switch and two resistors, and the MCU still could not tell whether a plug was inserted without a sense pin on the jack's switch contact — so the software state could still be wrong. The switched jack cannot be wrong.
 
@@ -180,3 +283,21 @@ The upside of having both builds is that this difference gets exercised continuo
 | 2 | 2-pin jumper | DTR auto-reset disable, 0 Ω opto bypass |
 | 1 | LED + 1 kΩ | Status |
 | 1 | PCB | 2-layer, 1.6 mm, KiCad |
+
+### Rev C — hub variant (additions to Rev B)
+
+| Qty | Part | Notes |
+| --- | --- | --- |
+| 1 | CH334R (QSOP-16, 0.635 mm) | 4-port USB 2.0 hub; 5 V with internal 3.3 V LDO; 12 MHz crystal; MTT |
+| 1 | 12 MHz crystal (3225) | Internal load caps; do not use crystal-free mode |
+| 2 | 100 nF capacitor | Hub V5/VDD33 decoupling |
+| 1 | 1 µF capacitor | Hub V5 |
+| 1 | 10 µF capacitor | Hub VDD33 bulk |
+| 1 | 220 µF capacitor | 5 V bulk for downstream hot-plug |
+| 2 | USB-A receptacle | Keyboard and spare; port 1 is the onboard CH340C |
+| 1 | Load switch or P-FET + resistors | GANG port power, soft-start |
+| 2 | USBLC6-2 | ESD on exposed downstream ports |
+| 1 | 24C02 EEPROM + 2 resistors (optional) | Compound device / non-removable port 1; custom VID/PID |
+| — | PCB | Rev B board with the hub section; 2-layer possible, 4-layer recommended; +15–25 mm |
+
+The CH340C, USB-C receptacle, MCU, and the rest of the Rev B BOM are unchanged. The CH340C moves from the USB-C pair to hub downstream port 1.
