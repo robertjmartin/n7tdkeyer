@@ -276,42 +276,59 @@
     color: var(--muted);
   }
   .pb-hint { font-size: .74rem; color: var(--muted); }
-  .pb-fields { display: grid; grid-template-columns: 1.5fr .8fr .8fr 1.2fr; gap: .4rem; }
-  .pb-field {
+  /* One row per field, so the bar grows downward as a ref list grows. */
+  .pb-rows {
     display: flex;
     flex-direction: column;
-    gap: .04rem;
+    gap: .18rem;
+    max-height: 10.4rem;
+    overflow-y: auto;
+  }
+  .pb-row {
+    display: grid;
+    grid-template-columns: 4.6rem minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: .5rem;
     min-width: 0;
-    padding: .26rem .4rem;
+    padding: .18rem .45rem;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: .35rem;
+    border-radius: .3rem;
   }
-  .pb-field > span {
+  .pb-row > span {
     font-size: .55rem;
+    font-weight: 700;
     letter-spacing: .1em;
     text-transform: uppercase;
     color: var(--muted);
+    white-space: nowrap;
   }
-  .pb-field b {
-    font: 600 .95rem/1.25 var(--mono);
+  .pb-row b {
+    font: 600 .9rem/1.3 var(--mono);
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .pb-field i {
-    font: 400 .6rem/1.25 var(--mono);
+  .pb-row i {
+    font: 400 .6rem/1.3 var(--mono);
     font-style: normal;
     color: var(--muted);
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-height: .8rem;
   }
-  .pb-field[data-empty="1"] { border-style: dashed; }
-  .pb-field[data-empty="1"] b { color: var(--muted); }
-  .pb-field[data-warn="1"] { border-color: var(--warn); background: #fdf7ea; }
-  .parsebar[data-mode="preview"] .pb-field b { color: #3f4a5a; }
+  .pb-row[data-empty="1"] { border-style: dashed; }
+  .pb-row[data-empty="1"] b { color: var(--muted); font-weight: 500; }
+  .pb-tag {
+    font-style: normal;
+    font-size: .55rem;
+    font-weight: 800;
+    letter-spacing: .06em;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: .2rem;
+    padding: 0 .18rem;
+    margin-right: .35rem;
+  }
 
   .field { display: flex; flex-direction: column; gap: .12rem; min-width: 0; }
   .field span {
@@ -411,6 +428,7 @@
   }
   .composer-dir.is-tx { background: var(--tx); }
   .composer-dir.is-nt { background: var(--muted); }
+  .composer-dir.is-qso { background: var(--ink); }
   .composer input {
     flex: 1;
     min-width: 0;
@@ -621,7 +639,8 @@
 
   @media (max-width: 680px) {
     .macros { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .pb-fields { grid-template-columns: 1fr 1fr; }
+    .pb-row { grid-template-columns: 4rem minmax(0, 1fr); }
+    .pb-row i { display: none; }
     .kb-hint { display: none; }
     .line { grid-template-columns: 1.9rem 3.9rem minmax(0, 1fr); font-size: .96rem; }
     .grid2 { grid-template-columns: 1fr; }
@@ -690,17 +709,12 @@
         <button class="jump" id="jump" hidden>Jump to latest</button>
       </div>
 
-      <div class="parsebar" id="parsebar" data-mode="preview" aria-live="polite">
+      <div class="parsebar" id="parsebar" aria-live="polite" hidden>
         <div class="pb-head">
-          <span class="pb-title" id="pbTitle">Next QSO</span>
-          <span class="pb-hint" id="pbHint">Type the call and your report to them, then Ctrl+Enter</span>
+          <span class="pb-title" id="pbTitle">QSO</span>
+          <span class="pb-hint" id="pbHint"></span>
         </div>
-        <div class="pb-fields">
-          <div class="pb-field"><span>Call</span><b id="pbCall">—</b><i id="pbCallSrc"></i></div>
-          <div class="pb-field"><span>RST sent</span><b id="pbRstSent">—</b><i id="pbRstSentSrc"></i></div>
-          <div class="pb-field"><span>RST rcvd</span><b id="pbRstRcvd">—</b><i id="pbRstRcvdSrc"></i></div>
-          <div class="pb-field"><span>Their ref</span><b id="pbTheirRef">—</b><i id="pbTheirRefSrc"></i></div>
-        </div>
+        <div class="pb-rows" id="pbRows"></div>
       </div>
 
       <div class="macros" id="macros"></div>
@@ -1034,10 +1048,32 @@
     SOTA: /^[A-Z0-9]{1,4}\/[A-Z]{2}-\d{3}$/
   };
 
-  function refValid(ref) {
-    if (!ref) return true;
-    return PATTERNS[state.activity].test(ref);
+  // Edit-time refs are free text: tag each token by the pattern it fits, and
+  // fall back to this session's activity so a typo is linted rather than lost.
+  function parseRefs(text) {
+    var out = [];
+    String(text || '').toUpperCase().split(/[\s,]+/).forEach(function (t) {
+      if (!t) return;
+      var type = PATTERNS.POTA.test(t) ? 'POTA' : PATTERNS.SOTA.test(t) ? 'SOTA' : state.activity;
+      out.push({ type: type, ref: t });
+    });
+    return out;
   }
+
+  // Copied, never inferred. Position is the only rule: after the report on
+  // copy, anywhere in a note. A code that is also a CW word gets no special
+  // case once it is in one of those places.
+  var STATE_CODES = {
+    AL:1, AK:1, AZ:1, AR:1, CA:1, CO:1, CT:1, DE:1, FL:1, GA:1, HI:1, ID:1,
+    IL:1, IN:1, IA:1, KS:1, KY:1, LA:1, ME:1, MD:1, MA:1, MI:1, MN:1, MS:1,
+    MO:1, MT:1, NE:1, NV:1, NH:1, NJ:1, NM:1, NY:1, NC:1, ND:1, OH:1, OK:1,
+    OR:1, PA:1, RI:1, SC:1, SD:1, TN:1, TX:1, UT:1, VT:1, VA:1, WA:1, WV:1,
+    WI:1, WY:1, DC:1
+  };
+
+  // A Maidenhead locator: two letters, two digits, optionally two more letters.
+  // Distinctive enough that any position counts, like the spec says.
+  var GRID_RE = /^[A-R]{2}[0-9]{2}([A-X]{2})?$/;
 
   function callsignRe() { return /^[A-Z]{1,2}\d[A-Z]{1,3}$/; }
 
@@ -1052,7 +1088,7 @@
   }
 
   function parseText(text) {
-    var out = {};
+    var out = { call: null, rst: null, rstIdx: -1, refs: [], states: [], grid: null };
     var mine = (state.myCall || '').toUpperCase().split('/')[0];
     // split on whitespace and trim punctuation, so a ref keeps its hyphen
     // ("K-9876," -> "K-9876") and "AGN?" still reads as a word.
@@ -1064,8 +1100,15 @@
       // never take my own call or my own ref as the QSO's — the copied line
       // almost always contains both ("N7TD DE KE5ABC", "CQ POTA K-1234")
       if (!out.call && callsignRe().test(t) && t !== mine) { out.call = t; continue; }
-      if (!out.ref && t !== state.myRef && PATTERNS[state.activity].test(t)) { out.ref = t; continue; }
-      if (!out.rst && RST_RE.test(t)) { out.rst = normRst(t); }
+      // Their refs are a list, tagged by the pattern that matched, so a summit
+      // inside a park arrives as two entries rather than one guess.
+      if (t !== state.myRef) {
+        if (PATTERNS.POTA.test(t)) { out.refs.push({ type: 'POTA', ref: t }); continue; }
+        if (PATTERNS.SOTA.test(t)) { out.refs.push({ type: 'SOTA', ref: t }); continue; }
+      }
+      if (out.rstIdx < 0 && RST_RE.test(t)) { out.rst = normRst(t); out.rstIdx = i; continue; }
+      if (STATE_CODES[t]) { out.states.push({ code: t, idx: i }); continue; }
+      if (!out.grid && GRID_RE.test(t)) { out.grid = t; }
     }
     return out;
   }
@@ -1088,7 +1131,7 @@
   // with Ctrl+Enter means 559 is what I am giving him. Everything typed after
   // the QSO opens is copy, so its first RST is what he gave me.
   function deriveFromLines(fromIdx) {
-    var d = { call: null, rstSent: null, rstRcvd: null, theirRef: null, src: {} };
+    var d = { call: null, rstSent: null, rstRcvd: null, refs: [], state: null, grid: null, src: {} };
     for (var i = Math.max(0, fromIdx || 0); i < state.lines.length; i++) {
       var l = state.lines[i];
       if (l.dir === 'sys') continue;
@@ -1098,12 +1141,27 @@
         continue;
       }
       if (!d.call && t.call) { d.call = t.call; d.src.call = l; }
-      if (!d.theirRef && t.ref) { d.theirRef = t.ref; d.src.theirRef = l; }
+      t.refs.forEach(function (r) {
+        var seen = d.refs.some(function (x) { return x.type === r.type && x.ref === r.ref; });
+        if (!seen) d.refs.push({ type: r.type, ref: r.ref, line: l });
+      });
       if (l.opensQso) {
         if (!d.rstSent && t.rst) { d.rstSent = t.rst; d.src.rstSent = l; }
         continue;
       }
       if (!d.rstRcvd && t.rst) { d.rstRcvd = t.rst; d.src.rstRcvd = l; }
+      // State: after the report on copy, anywhere in a note.
+      if (!d.state) {
+        for (var s = 0; s < t.states.length; s++) {
+          var st = t.states[s];
+          if (l.dir === 'nt' || (t.rstIdx >= 0 && st.idx > t.rstIdx)) {
+            d.state = st.code;
+            d.src.state = l;
+            break;
+          }
+        }
+      }
+      if (!d.grid && t.grid) { d.grid = t.grid; d.src.grid = l; }
     }
     return d;
   }
@@ -1411,7 +1469,7 @@
     var d = state.qso ? deriveFromLines(state.qso.startIdx) : {};
     var typed = parseText($('#input').value || '');
     var call = (state.qso && state.qso.call) || d.call || typed.call || '';
-    var rst = d.rstSent || typed.rst || '599';
+    var rst = d.rstSent || (state.qso && state.qso.rstSent) || typed.rst || '599';
     return text
       .replace(/<mycall>/g, state.myCall || 'N7TD')
       .replace(/<call>/g, call || '?')
@@ -1477,13 +1535,14 @@
   }
 
   // The pill shows what Enter would write: RX normally, TX while Shift is held,
-  // NT while Ctrl+Shift are held. The kind of line is visible before it is
-  // committed.
+  // NT while Ctrl+Shift are held, and QSO while Ctrl alone would open one. The
+  // kind of line is visible before it is committed.
   function setComposerDir(kind) {
     var cd = $('#composerDir');
-    cd.textContent = kind === 'tx' ? 'TX' : kind === 'nt' ? 'NT' : 'RX';
+    cd.textContent = kind === 'tx' ? 'TX' : kind === 'nt' ? 'NT' : kind === 'qso' ? 'QSO' : 'RX';
     cd.classList.toggle('is-tx', kind === 'tx');
     cd.classList.toggle('is-nt', kind === 'nt');
+    cd.classList.toggle('is-qso', kind === 'qso');
   }
 
   // Held-modifier state, tracked because the pill has three states and the
@@ -1491,7 +1550,12 @@
   var mods = { shift: false, ctrl: false };
 
   function refreshPill() {
-    setComposerDir(mods.ctrl && mods.shift ? 'nt' : mods.shift ? 'tx' : 'rx');
+    setComposerDir(
+      mods.ctrl && mods.shift ? 'nt' :
+      mods.shift ? 'tx' :
+      mods.ctrl && state.mode !== 'qso' ? 'qso' :
+      'rx'
+    );
   }
 
   function renderStation() {
@@ -1504,64 +1568,65 @@
     $('#logRef').textContent = state.myRef || '—';
   }
 
-  function setPb(id, value, note) {
-    var field = $('#' + id).parentNode;
-    $('#' + id).textContent = value || '—';
-    $('#' + id + 'Src').textContent = note || '';
-    field.dataset.empty = value ? '0' : '1';
-  }
-
   function srcNote(l, fallback) {
     if (!l) return fallback;
     return l.opensQso ? 'the opening line' : describeLine(l);
   }
 
-  // The bar is read-only by construction: it is a view of the transcript, not a
-  // form. Before a QSO opens it previews what Ctrl+Enter would parse.
+  // One row per captured field. Only rstSent is required, so it is the one row
+  // that is always present; every other row appears when its value is parsed,
+  // and a ref list pushes new rows down instead of squeezing into a cell.
+  function pbRow(label, value, note, opts) {
+    opts = opts || {};
+    var row = document.createElement('div');
+    row.className = 'pb-row';
+    row.dataset.empty = opts.empty ? '1' : '0';
+
+    var k = document.createElement('span');
+    k.textContent = label;
+    var v = document.createElement('b');
+    v.innerHTML = (opts.tag ? '<em class="pb-tag">' + esc(opts.tag) + '</em>' : '') + esc(value);
+    var s = document.createElement('i');
+    s.textContent = note || '';
+
+    row.appendChild(k);
+    row.appendChild(v);
+    row.appendChild(s);
+    return row;
+  }
+
+  // The bar is read-only by construction: it is a view of the record being
+  // built, and it exists only while a QSO is open. There is no preview — the
+  // bar appears when the QSO starts and leaves when it logs.
   function renderParseBar() {
     var bar = $('#parsebar');
-    var open = state.mode === 'qso' && state.qso;
-    var typedNow = ($('#input').value || '').trim();
-    var d;
-    var title;
-    var hint;
+    var rows = $('#pbRows');
 
-    if (open) {
-      d = deriveFromLines(state.qso.startIdx);
-      state.qso.call = d.call || state.qso.call;
-      title = 'QSO ' + (d.call || '—');
-      hint = 'Parsed from the transcript — nothing to fill in. Ctrl+Enter logs it.';
-      bar.dataset.mode = 'qso';
-      setPb('pbCall', d.call, srcNote(d.src.call, 'not heard'));
-      setPb('pbRstSent', d.rstSent || '599', srcNote(d.src.rstSent, 'default'));
-      setPb('pbRstRcvd', d.rstRcvd, srcNote(d.src.rstRcvd, 'not heard — will warn'));
-      setPb('pbTheirRef', d.theirRef, srcNote(d.src.theirRef, 'none'));
-      $('#pbTheirRef').parentNode.dataset.warn = d.theirRef && !refValid(d.theirRef) ? '1' : '0';
-      $('#pbRstRcvd').parentNode.dataset.warn = d.rstRcvd ? '0' : '1';
-    } else {
-      // Only what the operator has typed. Nothing is read out of the transcript
-      // behind their back: the call shown here is the call the QSO will open on.
-      var p = parseText(typedNow);
-      title = 'Next QSO';
-      hint = !typedNow
-        ? 'Type the call and your report to them, then Ctrl+Enter'
-        : !p.call
-          ? 'No callsign in that yet — Ctrl+Enter needs a call to open a QSO'
-          : 'Ctrl+Enter opens the QSO with ' + p.call + (p.rst ? ' · ' + p.rst + ' is your report to them' : '');
-      // Nothing is filled in ahead of the operator: a cell stays empty until a
-      // value is actually in the transcript, with no guessed default and no note
-      // explaining a value that is not there yet.
-      bar.dataset.mode = 'preview';
-      setPb('pbCall', p.call, p.call ? 'typed now' : '');
-      setPb('pbRstSent', p.rst, p.rst ? 'your report' : '');
-      setPb('pbRstRcvd', null, '');
-      setPb('pbTheirRef', p.ref, p.ref ? 'typed now' : '');
-      $('#pbTheirRef').parentNode.dataset.warn = '0';
-      $('#pbRstRcvd').parentNode.dataset.warn = '0';
+    rows.innerHTML = '';
+
+    if (!(state.mode === 'qso' && state.qso)) {
+      bar.hidden = true;
+      return;
     }
 
-    $('#pbTitle').textContent = title;
-    $('#pbHint').textContent = hint;
+    var d = deriveFromLines(state.qso.startIdx);
+    var sent = d.rstSent || state.qso.rstSent || null;
+    state.qso.call = d.call || state.qso.call;
+    bar.hidden = false;
+
+    $('#pbTitle').textContent = 'QSO ' + (d.call || '—');
+    $('#pbHint').textContent = 'Parsed from the transcript — nothing to fill in. Ctrl+Enter logs it.';
+
+    if (d.call) rows.appendChild(pbRow('Call', d.call, srcNote(d.src.call)));
+    rows.appendChild(pbRow('RST sent', sent || 'unknown',
+      d.rstSent ? srcNote(d.src.rstSent) : sent ? 'default' : 'not parsed yet',
+      { empty: !sent }));
+    if (d.rstRcvd) rows.appendChild(pbRow('RST rcvd', d.rstRcvd, srcNote(d.src.rstRcvd)));
+    if (d.state) rows.appendChild(pbRow('State', d.state, srcNote(d.src.state)));
+    if (d.grid) rows.appendChild(pbRow('Grid', d.grid, srcNote(d.src.grid)));
+    d.refs.forEach(function (r, i) {
+      rows.appendChild(pbRow(i ? '' : 'Their refs', r.ref, srcNote(r.line), { tag: r.type }));
+    });
   }
 
   // ------------------------------------------------------------------ QSO flow
@@ -1630,10 +1695,13 @@
     if (line && !line.qsoId) line.qsoId = state.qso.id;
     markOpener(line);
     sysLine('QSO ' + call + ' opened · Ctrl+Enter logs it · Esc stops sending');
+    // No report in the opening line means the contest default: 5NN. The
+    // transcript form is kept here; the record normalizes it to 599 on log.
+    var d = deriveFromLines(state.qso.startIdx);
+    state.qso.rstSent = d.rstSent || '5NN';
     renderBanner();
     renderParseBar();
-    var d = deriveFromLines(state.qso.startIdx);
-    toast('QSO with ' + call + (d.rstSent ? ' · ' + d.rstSent + ' sent' : '') + ' — Ctrl+Enter logs it');
+    toast('QSO with ' + call + ' · ' + state.qso.rstSent + ' sent — Ctrl+Enter logs it');
     $('#input').focus();
   }
 
@@ -1822,13 +1890,12 @@
       timeOnUtc: (first ? hms(first.ts) : nowHMS()).replace(/:/g, ''),
       timeOffUtc: nowHMS().replace(/:/g, ''),
       mode: 'CW',
-      activity: state.activity,
-      myCall: state.myCall,
-      myRef: state.myRef,
       call: d.call,
-      rstSent: d.rstSent || '599',
+      rstSent: normRst(d.rstSent || state.qso.rstSent) || '599',
       rstRcvd: d.rstRcvd || null,
-      theirRef: d.theirRef || null,
+      theirRefs: d.refs.map(function (r) { return { type: r.type, ref: r.ref }; }),
+      theirState: d.state || null,
+      theirGrid: d.grid || null,
       band: state.band,
       freqKhz: state.freqKhz,
       name: null,
@@ -1868,7 +1935,8 @@
     var q = ($('#logSearch').value || '').trim().toUpperCase();
     var rows = state.qsos.filter(function (r) {
       if (!q) return true;
-      return [r.call, r.theirRef, r.dateUtc].join(' ').toUpperCase().indexOf(q) >= 0;
+      var refText = (r.theirRefs || []).map(function (x) { return x.ref; }).join(' ');
+      return [r.call, refText, r.theirState, r.theirGrid, r.dateUtc].join(' ').toUpperCase().indexOf(q) >= 0;
     });
 
     rows.forEach(function (r) {
@@ -1900,10 +1968,15 @@
 
       var tdRef = document.createElement('td');
       tdRef.className = 'mono';
-      tdRef.textContent = r.theirRef || '—';
-      if (r.theirRef && !PATTERNS[r.activity || state.activity].test(r.theirRef)) {
+      tdRef.textContent = (r.theirRefs && r.theirRefs.length)
+        ? r.theirRefs.map(function (x) { return x.ref; }).join(' · ')
+        : '—';
+      var badRef = (r.theirRefs || []).filter(function (x) {
+        return !PATTERNS[x.type || state.activity].test(x.ref);
+      });
+      if (badRef.length) {
         tdRef.style.color = 'var(--warn)';
-        tdRef.title = 'Does not match the ' + (r.activity || state.activity) + ' pattern';
+        tdRef.title = 'Does not match the ' + (badRef[0].type || state.activity) + ' pattern';
       }
 
       var tdAct = document.createElement('td');
@@ -1953,7 +2026,7 @@
       ['call', 'Call', r.call || '', false],
       ['rstSent', 'RST sent', r.rstSent || '', false],
       ['rstRcvd', 'RST rcvd', r.rstRcvd || '', false],
-      ['theirRef', 'Their ref', r.theirRef || '', false],
+      ['theirRefs', 'Their refs', (r.theirRefs || []).map(function (x) { return x.ref; }).join(' '), false],
       ['comment', 'Comment', r.comment || '', true]
     ];
     var inputs = {};
@@ -1993,7 +2066,7 @@
         call: inputs.call.value,
         rstSent: inputs.rstSent.value,
         rstRcvd: inputs.rstRcvd.value,
-        theirRef: inputs.theirRef.value,
+        theirRefs: inputs.theirRefs.value,
         comment: inputs.comment.value
       });
     });
@@ -2014,7 +2087,7 @@
     rec.call = call;
     rec.rstSent = normRst(vals.rstSent) || '599';
     rec.rstRcvd = normRst(vals.rstRcvd) || null;
-    rec.theirRef = (vals.theirRef || '').trim().toUpperCase() || null;
+    rec.theirRefs = parseRefs(vals.theirRefs);
     rec.comment = (vals.comment || '').trim() || null;
     rec.updatedAt = nowISO();
     syncPending('qso edit');
@@ -2062,33 +2135,43 @@
       ''
     ].join('\n');
 
-    var body = qsos.map(function (q) {
-      var parts = [
-        adifField('CALL', q.call),
-        adifField('QSO_DATE', (q.dateUtc || '').replace(/-/g, '')),
-        adifField('TIME_ON', q.timeOnUtc),
-        adifField('QSO_DATE_OFF', (q.dateUtc || '').replace(/-/g, '')),
-        adifField('TIME_OFF', q.timeOffUtc || q.timeOnUtc),
-        adifField('MODE', 'CW'),
-        adifField('BAND', q.band ? String(q.band).toUpperCase() : null),
-        adifField('FREQ', q.freqKhz ? (q.freqKhz / 1000).toFixed(3) : null),
-        adifField('RST_SENT', q.rstSent),
-        adifField('RST_RCVD', q.rstRcvd),
-        adifField('STATION_CALLSIGN', q.myCall),
-        adifField('OPERATOR', q.myCall),
-        adifField('MY_SIG', q.activity),
-        adifField('MY_SIG_INFO', q.myRef),
-        adifField('SIG', q.theirRef ? q.activity : null),
-        adifField('SIG_INFO', q.theirRef),
-        adifField('NAME', q.name),
-        adifField('QTH', q.qth),
-        adifField('COMMENT', q.comment),
-        '<EOR>'
-      ];
-      return parts.filter(Boolean).join(' ');
-    }).join('\n\n');
+    // A record has only one SIG, so each of their refs gets its own record:
+    // a 2fer becomes two records differing only in SIG_INFO, which is the POTA
+    // convention, and a park plus summit becomes one record per ref.
+    var body = [];
+    qsos.forEach(function (q) {
+      var refs = (q.theirRefs && q.theirRefs.length) ? q.theirRefs : [null];
+      refs.forEach(function (r) {
+        var parts = [
+          adifField('CALL', q.call),
+          adifField('QSO_DATE', (q.dateUtc || '').replace(/-/g, '')),
+          adifField('TIME_ON', q.timeOnUtc),
+          adifField('QSO_DATE_OFF', (q.dateUtc || '').replace(/-/g, '')),
+          adifField('TIME_OFF', q.timeOffUtc || q.timeOnUtc),
+          adifField('MODE', 'CW'),
+          adifField('BAND', q.band ? String(q.band).toUpperCase() : null),
+          adifField('FREQ', q.freqKhz ? (q.freqKhz / 1000).toFixed(3) : null),
+          adifField('RST_SENT', q.rstSent),
+          adifField('RST_RCVD', q.rstRcvd),
+          adifField('STATION_CALLSIGN', state.myCall),
+          adifField('OPERATOR', state.myCall),
+          adifField('MY_SIG', state.myRef ? state.activity : null),
+          adifField('MY_SIG_INFO', state.myRef),
+          adifField('SIG', r ? r.type : null),
+          adifField('SIG_INFO', r ? r.ref : null),
+          adifField('SOTA_REF', r && r.type === 'SOTA' ? r.ref : null),
+          adifField('STATE', q.theirState),
+          adifField('GRIDSQUARE', q.theirGrid),
+          adifField('NAME', q.name),
+          adifField('QTH', q.qth),
+          adifField('COMMENT', q.comment),
+          '<EOR>'
+        ];
+        body.push(parts.filter(Boolean).join(' '));
+      });
+    });
 
-    return head + body + '\n';
+    return head + body.join('\n\n') + '\n';
   }
 
   function download(name, text, type) {
@@ -2111,9 +2194,9 @@
   function lintRefs() {
     var bad = [];
     state.qsos.forEach(function (q) {
-      if (q.theirRef && !PATTERNS[q.activity || state.activity].test(q.theirRef)) {
-        bad.push(q.call + ' · ' + q.theirRef);
-      }
+      (q.theirRefs || []).forEach(function (r) {
+        if (!PATTERNS[r.type || state.activity].test(r.ref)) bad.push(q.call + ' · ' + r.ref);
+      });
     });
     if (state.myRef && !PATTERNS[state.activity].test(state.myRef)) bad.push('my ref · ' + state.myRef);
     return bad;
@@ -2322,12 +2405,15 @@
 
   function seed() {
     var q1 = { id: 'q1', call: 'VE7AB', dateUtc: new Date().toISOString().slice(0, 10), timeOnUtc: '210210', timeOffUtc: '210250',
-      mode: 'CW', activity: 'POTA', myCall: 'N7TD', myRef: 'K-1234', band: '20m', freqKhz: 14063,
-      rstSent: '599', rstRcvd: '599', theirRef: 'VE-1234', name: null, qth: null, comment: null,
+      mode: 'CW', band: '20m', freqKhz: 14063,
+      rstSent: '599', rstRcvd: '599', theirRefs: [{ type: 'POTA', ref: 'VE-1234' }],
+      theirState: 'WA', theirGrid: 'CN97', name: null, qth: null, comment: null,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     var q2 = { id: 'q2', call: 'W6ABC', dateUtc: new Date().toISOString().slice(0, 10), timeOnUtc: '210312', timeOffUtc: '210345',
-      mode: 'CW', activity: 'POTA', myCall: 'N7TD', myRef: 'K-1234', band: '20m', freqKhz: 14063,
-      rstSent: '599', rstRcvd: '579', theirRef: null, name: null, qth: null, comment: null,
+      mode: 'CW', band: '20m', freqKhz: 14063,
+      rstSent: '599', rstRcvd: '579',
+      theirRefs: [{ type: 'POTA', ref: 'VE-1234' }, { type: 'SOTA', ref: 'VE/KG-001' }],
+      theirState: null, theirGrid: null, name: null, qth: null, comment: null,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 
     state.qsos = [q2, q1];

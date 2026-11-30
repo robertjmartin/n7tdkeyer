@@ -67,9 +67,16 @@ Characteristics:
 ```ts
 // Nothing here is typed during the QSO: call, RSTs and refs are parsed out of
 // the transcript. Only the post-hoc Log edit writes these fields by hand.
+type ActivityId = 'POTA' | 'SOTA';   // one per Activity; extended, never branched on
+
+type Ref = {
+  type: ActivityId;   // decides the validation pattern and the ADIF signature
+  ref: string;        // 'K-1234', 'W7A/KG-141'
+};
+
 type Qso = {
   id: string;                 // uuid, sync-safe
-  sessionId: string;
+  sessionId: string;          // my call, my refs and my activities live here
   call: string;
   rstSent: string;            // default '599'; "N" is stored as 9 ("5NN" -> 599)
   rstRcvd: string;
@@ -78,11 +85,11 @@ type Qso = {
   timeOffUtc: string | null;
   freqKhz: number | null;
   band: string | null;
-  mode: 'CW';
-  myCall: string;
-  activity: 'POTA' | 'SOTA';  // copied from the session at log time
-  myRef: string | null;
-  theirRef: string | null;
+  mode: string;               // free text, not a union: 'CW', 'SSB', 'USB', 'FM', 'FT8'
+  theirRefs: Ref[];           // every ref the other station sent, one entry each
+                              // and any mix of types, in the order copied
+  theirState: string | null;  // US state code copied from the exchange, e.g. 'WA'
+  theirGrid: string | null;   // 4- or 6-character Maidenhead locator: 'CN97', 'CN97AR'
   name: string | null;
   qth: string | null;
   comment: string | null;     // operator-entered note, not the transcript (Log edit only)
@@ -92,6 +99,16 @@ type Qso = {
 };
 ```
 
+My side is deliberately absent from the record. Call, activities and refs belong to the session, and a QSO points at them through `sessionId`; the record carries only what is particular to that contact — who, when, band, reports, their refs, state and grid, the operator's note. There is no per-QSO ref either, because the session's refs are fixed for its whole duration: moving to another ref, or adding or removing one, starts a new session. That is also why the QSO has no activity field — the session already says what is being activated.
+
+`theirRefs` is the only list that varies per QSO, because the other station's side can be plural: a summit inside a park, or two parks at once. Nothing downstream may assume one ref.
+
+`theirState` is copied from the exchange the same way a ref is: a US state code (the 50 states plus `DC`) in an RX or `NT` line, never inferred from the call or the ref. Position does the disambiguating, because no one sends a `QTH` or `STATE` marker in a CW exchange: on an RX line the code counts only after the report, so `GA UR 449 TU` is not Georgia, while a note (`NT`) is typed on purpose and counts a state code anywhere. The ambiguous two-letter tokens — `AR`, `DE`, `GA`, `HI`, `IN`, `ME`, `OK`, `OR`, `PA` — get no special case once the position rule is met: a code after the report counts even when the same letters are an exchange word, so `599 OK` is Oklahoma, and a note counts a code wherever it appears. First match wins, like the reports.
+
+`theirGrid` is the same idea with a stricter shape: a 4- or 6-character Maidenhead locator — two letters `A`-`R`, two digits, optionally two more letters `A`-`X` (`CN97`, `CN97AR`). That pattern is distinctive enough that it needs no position rule at all: any token in an RX or `NT` line that fits it is the other station's grid, stored upper-case, first match wins. A six-character locator is not split at export: `GRIDSQUARE` takes 2, 4, 6 or 8 characters, and `GRIDSQUARE_EXT` exists only for 10- and 12-character locators.
+
+`mode` is a free string rather than a union. The app is built around CW — the Keyer path, the macros, the `599` default and the QSO bar are all CW behaviour — but a contact made on another mode still has to be loggable without an app update, and enumerating every mode a logger might meet is a maintenance tax for no gain. Nothing in the app branches on the value; only the ADIF writer interprets it, mapping it onto ADIF's mode and submode enumerations and refusing a value that is in neither.
+
 ---
 
 ## Session
@@ -99,11 +116,10 @@ type Qso = {
 ```ts
 type Session = {
   id: string;
-  activity: 'POTA' | 'SOTA';
+  activities: ActivityId[];   // one or more: a summit inside a park is both
   myCall: string;
-  myRef: string | null;
+  myRefs: Ref[];              // one or more per activity; empty for a chase session
   startedAt: string;
-  endedAt: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -113,7 +129,11 @@ type Session = {
 
 A deleted QSO or session is soft-deleted: `deletedAt` is set, the row stays, and sync propagates the tombstone. Nothing is unlinked — a transcript line belonging to a deleted QSO stays where it is, so the copy never develops holes. Transcript lines themselves are immutable and have no tombstone.
 
-A session is one operating period at one location — an activation, or a chase session. Sessions group QSOs for export and keep CQ-mode chatter out of the ADIF.
+A session is one operating period at one location — an activation, or a chase session. Its `activities` and `myRefs` are chosen when it starts and never edited: moving to a new ref, or adding or removing one, is a new session, not an edit. Every ref in `myRefs` is therefore simultaneous for the whole session, which is what the one-file-per-ref export relies on.
+
+There is no end marker. A session is the current one until the next one is started, and its extent is just its QSOs and lines; `startedAt` orders sessions, and the newest transcript or QSO timestamp says when the operator stopped, if that ever matters. Nothing has to be wound down, and a forgotten session costs nothing.
+
+A chase session carries `activities` but an empty `myRefs`, because a chaser transmits no ref; the refs in its QSOs are the other station's. Sessions group QSOs for export and keep CQ-mode chatter out of the ADIF.
 
 ---
 
@@ -125,7 +145,7 @@ A session is one operating period at one location — an activation, or a chase 
 - Volume is trivial: a heavy activation year is a few thousand QSOs and a few hundred thousand transcript lines — well within IndexedDB.
 - SQLite (WASM + OPFS, or Capacitor SQLite on Android) is the escape hatch if query complexity grows; the repository interface means it is a swap, not a rewrite.
 - Call `navigator.storage.persist()` on first run so the browser does not evict the log under storage pressure.
-- **Backup discipline is a feature, not a setting**: export is one tap, and the app nudges on session close if no export exists for that session.
+- **Backup discipline is a feature, not a setting**: export is one tap, and starting a new session nudges if the previous one has no export.
 - **Every write is also an outbox write, in the same transaction.** That is the whole coupling between the log and sync; if a record can reach the log without reaching the outbox, the server silently misses data.
 - The account, the sync loop, conflict rules and the server live in [`sync.md`](sync.md). Storage stays local-first: signing out, having no account, or a dead server leaves this section describing a complete app.
 
@@ -133,12 +153,12 @@ A session is one operating period at one location — an activation, or a chase 
 
 ## Export
 
-Two artefacts per session:
+One transcript per session, and **one ADIF per entry in `session.myRefs`**:
 
-1. **`n7td-YYYYMMDD-<ref>.adif`** — ADIF 3.1.4, one record per logged QSO, no transcript payload. Clean enough to upload anywhere.
-2. **`n7td-YYYYMMDD-<ref>.transcript.json`** — session metadata, every QSO record, and every transcript line with timestamps, direction, and source.
+1. **`n7td-YYYYMMDD-<ref>.adif`** — ADIF 3.1.4, one record per logged QSO, no transcript payload. Clean enough to upload anywhere. `<ref>` is the single ref that file covers, because that is what both programs accept: one log, one park or one summit. A session that is a park and a summit at once, or sits in two parks, therefore produces one file per ref, and each file carries every QSO in the session — the refs are simultaneous by definition, so no QSO can belong to one and not another. A chase session, with no `myRefs`, exports one ADIF with no `MY_SIG` at all.
+2. **`n7td-YYYYMMDD-<ref>.transcript.json`** — session metadata, every QSO record, and every transcript line with timestamps, direction, and source. One file for the whole session, named for its first ref.
 
-Both are available together as a `.zip`, and separately for the common case (upload the ADIF, archive the JSON). The transcript file carries a `schemaVersion` and imports back into the app, reconstructing sessions and QSO links. The same file is what `GET /v1/account/export` returns from the server, so an account holder can always get everything back without the app.
+They are available together as a `.zip`, and separately for the common case (upload the ADIFs, archive the JSON). The transcript file carries a `schemaVersion` and imports back into the app, reconstructing sessions and QSO links. The same file is what `GET /v1/account/export` returns from the server, so an account holder can always get everything back without the app.
 
 **ADIF field mapping:**
 
@@ -146,17 +166,32 @@ Both are available together as a `.zip`, and separately for the common case (upl
 | --- | --- |
 | `CALL` | `qso.call` |
 | `QSO_DATE`, `TIME_ON`, `QSO_DATE_OFF`, `TIME_OFF` | QSO UTC fields |
-| `MODE` | `CW` |
+| `MODE`, `SUBMODE` | `qso.mode`; a value that ADIF lists as a submode (`USB`, `LSB`, `PSK31`, `FT4`, …) writes as its parent `MODE` plus `SUBMODE`, a value that is itself a mode goes straight into `MODE` |
 | `BAND`, `FREQ` | band, `freqKhz / 1000` MHz |
 | `RST_SENT`, `RST_RCVD` | QSO fields |
-| `STATION_CALLSIGN`, `OPERATOR` | `myCall` |
-| `MY_SIG` = activity value (`POTA` / `SOTA`), `MY_SIG_INFO` = `K-1234` / `W7A/PE-001` | my ref |
-| `SIG` = same activity value, `SIG_INFO` = their ref | their ref, ref-to-ref only |
+| `STATION_CALLSIGN`, `OPERATOR` | `session.myCall` |
+| `MY_SIG` = the ref's type (`POTA` / `SOTA`), `MY_SIG_INFO` = that ref; `MY_POTA_REF` / `MY_SOTA_REF` alongside | the one `session.myRefs` entry this file covers |
+| `SIG` = activity value, `SIG_INFO` = their ref; `SOTA_REF` alongside for SOTA | one pair per entry in `qso.theirRefs`, ref-to-ref only |
+| `STATE` | `qso.theirState`; written only when parsed, with no DXCC inference |
+| `GRIDSQUARE` | `qso.theirGrid`; a 6-character locator stays whole, since `GRIDSQUARE_EXT` is only for 10/12-character locators |
 | `NAME`, `QTH` | QSO fields |
 | `COMMENT` | operator comment only |
 | `PROGRAMID` = `N7TDL` | header |
 
 Header written as `ADIF_VER 3.1.4`, `PROGRAMID`, `CREATED_TIMESTAMP`.
+
+ADIF's mode surface is two enumerations, not one: `MODE` (46 current values in 3.1.4 — `CW`, `SSB`, `FM`, `AM`, `RTTY`, `FT8`, `DIGITALVOICE`, `DYNAMIC` and so on) and `SUBMODE`, a much longer table that names one parent mode per entry (`USB` and `LSB` → `SSB`, `PSK31` → `PSK`, `FT4` → `MFSK`, `C4FM` / `DMR` / `DSTAR` → `DIGITALVOICE`). The writer carries both tables and resolves each QSO's single string, case-insensitively and trimmed:
+
+- **a current `MODE` value** goes into `MODE` as written (`FM`, `CW`, `SSB`, …);
+- **a `SUBMODE` value** writes its parent into `MODE` and the value into `SUBMODE`. This is also how the import-only mode names resolve: every one of them (`C4FM`, `DSTAR`, `PSK31`, `PCW` …) is a submode of a current mode, and none of them may ever be emitted as `MODE` — they are accepted only so a value typed that way still exports correctly;
+- **anything else fails the export.** The error names the offending QSO (call, date, time) and the rejected string, no ADIF is written, and the transcript sidecar still exports. This is the one field where the warn-never-block rule does not apply: a ref is free text the operator owns, but a mode is a closed list with a defined mapping, and writing a value outside the enumeration produces a log an uploader can reject. Fix it in the Log edit and export again.
+
+Splitting on my refs is what keeps `MY_SIG` unambiguous: the file for `K-1234` says `POTA` and nothing else, and the file for `W7A/KG-141` says `SOTA`. Their side can still be plural inside one file, because a record has only one `SIG`:
+
+- **Two refs from the other station of the same activity** (a 2fer) become two records that differ only in `SIG_INFO`, which is the POTA convention for the case. Identical records with different refs are what its parser expects, and nothing else about the QSO changes.
+- **A park ref and a summit ref from the other station** stay in one record: `SIG`/`SIG_INFO` for the park and `SOTA_REF` for the summit, so the park log and the summit log each carry the contact correctly.
+
+The ADIF files are the upload artefacts: the park file goes to POTA, the summit file to SOTA, and no second export pass is needed.
 
 ---
 
@@ -173,10 +208,10 @@ These two activities are the same exchange with different ref syntax, so they sh
 | Field condition | often no signal | usually no signal |
 
 - **Format-only validation.** No bundled park or summit lists, no name lookup, no download step. A ref is checked against its activity's pattern and nothing else. This removes the whole offline-database problem (sizes, refresh cadence, partial bundles) and keeps the app small.
-- **Per-activity validators**: POTA `K-1234` / `VE-5678`; SOTA `ASSOC/REGION-NNN`, e.g. `W7A/PE-001`. Validation and labelling sit behind an `Activity` interface, so a new activity is one validator plus one macro set — not a change to the QSO model, the transcript, or the export.
+- **Per-activity validators**: POTA `K-1234` / `VE-5678`; SOTA `ASSOC/REGION-NNN`, e.g. `W7A/PE-001`. Every ref carries its `type`, so validation, labelling and ADIF mapping run per entry. That work sits behind an `Activity` interface, so a new activity is one validator plus one macro set — not a change to the QSO model, the transcript, or the export.
 - **Validation never blocks.** A ref that does not match the pattern is accepted with a warning; a ref typo must never cost a QSO. The cost of format-only checking is that `W7A/XX-999` looks valid, so the **export step lints**: it lists any ref in the session that fails its pattern, and warns before the ADIF is handed over for upload.
-- **My ref** is set once per session, not per QSO.
-- **Their ref** is optional and only matters for ref-to-ref contacts.
+- **My refs** are set once per session, not per QSO — at least one per active activity, and more when the spot overlaps (two parks, or a summit inside a park). Each one exports its own ADIF, and adding or dropping one starts a new session.
+- **Their refs** are optional and only matter for ref-to-ref contacts. The list holds any mix of types, so `[{type: 'POTA', ref: 'K-1234'}, {type: 'SOTA', ref: 'W7A/KG-141'}]` records a park-to-summit contact in one QSO, and two entries of the same type record a 2fer.
 - **Upload**: both activities accept ADIF, so export-and-upload on a later connection is the workflow.
 
 ---

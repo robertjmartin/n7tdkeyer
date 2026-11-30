@@ -260,7 +260,7 @@ These are additions made while filling out the plan. Cut anything that is scope 
 3. **Session as a first-class object.** Lets CQ-mode chatter live somewhere without polluting ADIF, and makes exports per-activation.
 4. **Duplicate-call warning within the current session.** Cheap (a lookup) and common in POTA/SOTA runs. Not in the original plan.
 5. **Raw serial monitor screen.** Makes the loopback test and every future debugging session possible.
-6. **Export nudge on session close.** Protects against the browser eating the log.
+6. **Export nudge when a new session starts.** Protects against the browser eating the log.
 7. **TX is posted grey and inked by the Keyer's own events.** The line appears whole when queued and each character goes black as the device reports it keyed, so the transcript shows what actually went out — a stopped send is visibly half-grey. Costs one sequence number per `TX` event in the protocol.
 8. **Accounts and sync in v1, with the local log as the record.** One small self-hostable API over Postgres rather than a BaaS, a single `records` table with a `jsonb` payload and a `bigserial` pull cursor, last-write-wins with a `device_id` tie-break, tombstones for deletes, an outbox written in the same transaction as every local write, and sync status in the station strip rather than in the transcript. Detail in [`sync.md`](sync.md).
 
@@ -279,7 +279,6 @@ These are additions made while filling out the plan. Cut anything that is scope 
 | Whether Keyer should also emit raw paddle element events | Would help future audio/timing analysis, adds protocol noise | M1 |
 | Operator name/QTH entry | Useful for POTA/SOTA but adds typing during a run | M2 |
 | Spotting | Cut from v1 by decision. If it returns: POTA is viable but its spot auth is unverified; SOTA denies API write access to new apps and requires an approved, non-AI-generated client | Post-v1 |
-| Two-fer / multi-ref sessions | The model allows one `myRef` per session, but POTA activations can legitimately sit in two parks | Post-v1 |
 | ATtiny1614 vs 1616 / 3216 | Same family and toolchain; 1616 adds pins, 3216 adds flash. Only revisit if the build outgrows 16 KB or runs short of spares | M4 |
 | UPDI programming route | A 3-pin header works with a $5 SerialUPDI adapter, but builders may prefer the onboard CH340C switched to UPDI with a jumper | M4 |
 | Pre-soldered SMD option for kits | USB-C and CH340C are the only SMD parts, so this decides how beginner-friendly the kit is | M4 |

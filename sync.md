@@ -23,7 +23,7 @@ Consequences, all of which are requirements:
 
 | Record | Synced | Notes |
 | --- | --- | --- |
-| `session` | Yes | Including `endedAt` and notes |
+| `session` | Yes | Including notes |
 | `qso` | Yes | Including post-hoc Log edits and deletes (tombstones) |
 | transcript `line` (tx / rx / nt) | Yes | Append-only; ~90% of the bytes |
 | `settings` — my call, refs, macros, activity | Yes | Station identity is the same everywhere |

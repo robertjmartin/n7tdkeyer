@@ -10,19 +10,27 @@ Data model, storage, and export are in [`logger.md`](logger.md). Keyer wire beha
 
 ## Screens
 
-1. **Operate** (default, 90% of time here)
-   - Mode banner: `CQ` · `QSO` with a sending indicator, and the one gesture that matters: `Ctrl+Enter` → open/log.
-   - Station strip: my call, my ref, band, frequency, Keyer connection status, sync status.
+Five screens, reached by `Alt`+`1` … `Alt`+`5` from anywhere or by the tabs in the header. The tabs are the touch fallback; no screen needs a mouse.
+
+1. **Operate** (default whenever a session is active, 90% of time here)
+   - Header: brand, the `mockup` tag in the prototype, and the screen tabs.
+   - Mode banner: `CQ` · `QSO`, with a sub-label (`not in a QSO`, `with KE5ABC`, `· sending` while a send is in flight), and the one gesture that matters — `Ctrl`+`Enter` → `opens a QSO` / `logs the QSO`.
+   - Station strip: my call, my refs, band, frequency, Keyer connection status, sync status. Keyer and sync are buttons; the rest is read-only.
    - Transcript: scrolling log, direction-coloured, timestamped, monospace, large text for outdoor use.
-   - **QSO bar** — read-only: call, RST sent, RST received, their ref, each labelled with the line and time it was parsed from.
-   - Macro bar: eight macros, `Ctrl+1` … `Ctrl+8`.
-   - Action row: `Start QSO` / `Log QSO` (the same action as `Ctrl+Enter`), `Stop` (`Esc`), `Clear`. These are touch fallbacks for a phone without a keyboard, not the operating path.
-   - **The input line**, always focused — the only editable control on the screen.
-2. **Log**: sessions, QSO list, search by call/ref/date, post-hoc edit, delete, export.
-3. **Settings**: first an **account** block (email, password, create/sign in, sign out, sync status, devices, delete account), then my call, my refs, macros per activity, keyer port, WPM, sidetone on/off, pitch, volume, iambic mode A/B, sync options (sync transcript text, sync over cellular, server URL). Configuration, not part of the QSO loop.
-4. **Diagnostics**: raw serial monitor (see every line in both directions) plus the last sync result, clock offset and any conflicts, for the loopback test and for "why is my other device missing a QSO".
+   - **QSO bar** — read-only, one row per derived field, present only while a QSO is open (see [Derived, not entered](#derived-not-entered)).
+   - Macro bar: eight macros, `Ctrl`+`1` … `Ctrl`+`8`, each showing its key and its label (`CQ`, `599 BK`, `TU QRZ`, `73`, `QRL?`, `AGN?`, `QRS`, `QSY`). The label is the operator's name for the macro; the macro text is edited in Settings. `F1`–`F8` are aliases.
+   - Action row: `Start QSO` / `Log QSO` (the same action as `Ctrl`+`Enter`), `Stop` (`Esc`), `Clear`. Touch fallbacks for a phone without a keyboard, not the operating path.
+   - **Composer**: the direction pill, **the input line** — always focused, the only editable control on the screen — and an `Enter` button that does exactly what the `Enter` key does (commit RX); it is not a send button. The placeholder says what the current mode expects (`Type call + your report (559)…` vs `Type what you hear…`) and is set in sentence case, because a prompt is not traffic.
+2. **Sessions**: the active session, a `New session` form, and past sessions with enter, export, and delete. The only place a session is created or entered.
+3. **Log**: the active session's summary and QSO list, search by call/ref/state/grid/date, post-hoc edit, delete, export (ADIF and the transcript sidecar).
+4. **Settings**: account and sync, station, Keyer, macros per activity. Configuration, not part of the QSO loop.
+5. **Diagnostics**: raw serial monitor, a hand-command box, and the last sync result, device id, clock offset and any conflicts.
+
+**Operate and Log belong to one session.** With no active session — a fresh device, a wiped profile, or a sync restore that has not been entered — both render only a single empty state: `No session` / `Enter a session first — start or open one on Sessions`, plus a single button that opens Sessions. There is no banner, station strip, transcript, QSO bar, macro bar, or composer, and no operating key does anything; a key that looked live over an empty session is exactly the mistake this design exists to prevent. The app opens on Sessions in that state. Once a session is active, Operate is the default again, and the station strip, the input line, and the transcript all belong to that session.
 
 No modal, and no second field on the Operate screen: a field that can take focus mid-QSO is how the operator ends up typing into the wrong place with the other station waiting.
+
+**Feedback that is not traffic is a toast.** A refused send, a refused open, a queue count, a delete confirmation: a small message at the bottom of the screen for about 2.6 s. It never takes focus and never blocks. Anything that must survive — the QSO opened, the QSO logged, a stopped send, a missing report — is a notice line in the transcript instead, so the record explains itself later.
 
 ---
 
@@ -33,10 +41,11 @@ No modal, and no second field on the Operate screen: a field that can take focus
 | `Enter` | Commit the line to the transcript as RX |
 | `Shift`+`Enter` | Send the line through the Keyer as TX (refused, with a notice, when the Keyer is not ready) |
 | `Ctrl`+`Shift`+`Enter` | Commit the line to the transcript as a **note** (`NT`) — kept in the session, parsed like an RX line, never sent |
-| `Ctrl`+`Enter` (`Cmd`+`Enter` also) | **Act.** No QSO open → open one from the line you have typed (empty field: a notice, nothing else). QSO open → log it |
+| `Ctrl`+`Enter` (`Cmd`+`Enter` also) | **Act.** No QSO open → open one from the line you have typed (empty field: a notice, nothing else). QSO open → add the line if there is one, then log the QSO |
 | `Ctrl`+`1` … `Ctrl`+`8` | Send macro 1…8 |
+| `F1` … `F8` | Aliases for the macros, for a full-size keyboard |
 | `Esc` | Stop sending; with nothing sending, clear the line |
-| `Alt`+`1` … `Alt`+`4` | Operate / Log / Settings / Diagnostics |
+| `Alt`+`1` … `Alt`+`5` | Operate / Sessions / Log / Settings / Diagnostics |
 
 Rules that fall out of this:
 
@@ -45,8 +54,10 @@ Rules that fall out of this:
 - **The entry box is always capitals.** Calls, refs, and reports are exchanged in capitals, so the field upper-cases what is typed the moment it lands — value and caret, not just styling — and a committed line carries exactly what the parser saw. There is no lower-case state to get into and no quiet mis-parse from `k-1234`.
 - **Macros are on digits, not function keys.** An iPhone-size Bluetooth keyboard usually has no function row; every one has `Ctrl`. `F1`–`F8` remain aliases for full-size keyboards.
 - **One modifier per action, one family per area.** `Ctrl` drives the operating loop; `Alt` leaves it. The one three-key chord is `Ctrl`+`Shift`+`Enter` for a note, and it exists because the alternatives do not survive a browser: `Alt` is the browser's own key (Chrome and Firefox take focus for their menu before the next keystroke reaches the page), and `Ctrl`+`N`/`Ctrl`+`M` are already spoken for. `Ctrl`+`Enter` still logs, so a note chord built on it can only ever be a deliberate extra key.
-- **Direction is per line, not a mode.** The input pill reads `RX`, flips to `TX` while `Shift` is held, and flips to `NT` while `Ctrl`+`Shift` are held, so the kind of line is visible before it is committed. There is no TX/RX switch to forget.
-- **Signing in has no key, on purpose.** The account is configuration: it is set up once, in Settings, with ordinary fields where tabbing is allowed (the same exception as the Log screen's post-hoc edit). No keystroke on the Operate screen reaches the sync engine, because the one thing a mid-QSO key press must never do is open a form.
+- **Direction is per line, not a mode.** The input pill reads `RX`, flips to `TX` while `Shift` is held, `NT` while `Ctrl`+`Shift` are held, and `QSO` while `Ctrl` alone is held in CQ mode — the line that would open a QSO. In QSO mode `Ctrl` leaves it at `RX`, because `Ctrl`+`Enter` now logs rather than opens. There is no TX/RX switch to forget.
+- **The pill follows held keys only.** It is reset when either modifier is released and when the window loses focus, so an alt-tab can never leave the line looking like a send.
+- **Signing in has no key, on purpose.** The account is configuration: it is set up once, in Settings, with ordinary fields where tabbing is allowed (the same exception as the Sessions form and the Log screen's post-hoc edit). No keystroke on the Operate screen reaches the sync engine, because the one thing a mid-QSO key press must never do is open a form.
+- **Screens and macros are only live on the Operate screen, and only while a session is active**; `Alt`+`1`…`5` works from anywhere, so the operator can always get back. With no active session the operating keys are inert, `Ctrl`+`Enter` included. (The mockup's `Alt`+`P` and `Alt`+`K` work anywhere too, and the note chord currently does as well — see [Mockup deltas](#mockup-deltas).)
 
 The mockup adds two keyboard aids that will not exist in the app: `Alt`+`P` injects a paddle character and `Alt`+`K` connects or drops the simulated Keyer.
 
@@ -70,32 +81,50 @@ R 579 TU                       Ctrl+Enter   QSO logs, mode returns to CQ
 
 - The line that opened the QSO stays in the transcript. It *is* the copy, not a form submission, and it is marked `QSO` in the gutter instead of `RX` so the transcript says which line carried the record.
 - `Ctrl`+`Enter` on an empty field opens nothing. There is no "open with whatever is in the transcript": a QSO begins on the line I type, and the call shown in the bar is the call that opens it. A line already committed with `Enter` is copy and stays copy, even if it happens to hold a call and a report.
+- **A refused open keeps the line.** `FOO BAR` + `Ctrl`+`Enter` commits `FOO BAR` as RX and toasts that no callsign was found; no QSO opens, so nothing is half-recorded. The line stays as copy and the operator types the call again.
 - `Enter` alone never opens or closes a QSO. Nothing is inferred from `TU`, `73`, or silence; state changes only on `Ctrl`+`Enter`.
+- `Ctrl`+`Enter` with a line typed while a QSO is open adds that line as RX **and** logs, so the final `R 579 TU` is both the last copy and the close. The log counts the lines it linked.
 
 ---
 
 ## Derived, not entered
 
-The QSO bar is a view of the transcript, so there is nothing to fill in. The window runs from the line that opened the QSO to the last line before logging, and the opening line is read the other way round:
+Nothing in a QSO is typed into a form. The QSO bar is a view of the transcript; the window runs from the line that opened the QSO to the last line before logging, and the opening line is read the other way round:
 
 | Field | In the opening line | In the rest of the window |
 | --- | --- | --- |
 | `call` | first callsign that is not my call | fixed once the QSO opens |
 | `rstSent` | **the first RST in it** — `KK7BBE 559` + `Ctrl`+`Enter` means 559 is what I am giving him | first RST in a TX line — what was actually keyed |
 | `rstRcvd` | nothing; a report here is mine, not his | first RST in an RX or `NT` line |
-| `theirRef` | first ref matching the activity's pattern that is not my ref | first ref matching the activity's pattern that is not my ref |
+| `theirRefs` | every ref that is not mine, in the order copied, each tagged with the activity whose pattern it matches | same |
+| `theirState` | nothing — the opening line is what I am sending, not their field | first US state code after the report on an RX line, or anywhere in an `NT` note |
+| `theirGrid` | nothing — the opening line is what I am sending | first Maidenhead locator in an RX or `NT` line, 4 or 6 characters |
 
-`rstSent` falls back to `599` when neither place has one.
+`rstSent` falls back to the contest default **`5NN`** when neither place has one.
+
+### The bar itself
+
+- **One row per field, not a line of values.** Rows are `Call`, `RST sent`, `RST rcvd`, `State`, `Grid`, then one row per their-ref. The bar grows downward; a park-to-summit contact pushes rows rather than squeezing a cell.
+- **`RST sent` is the only row that is always present**, because it is the only field the record must carry. Every other row appears when its value is parsed, so the bar never shows a placeholder that could be mistaken for a value.
+- **A ref row is tagged** with the activity whose pattern matched (`POTA`, `SOTA`); the other ref rows leave the label blank so the column does not repeat `THEIR REFS`.
+- **The row list is capped and scrolls** once it is tall enough to crowd the transcript. Six-ish refs fit; a pathological list scrolls in place.
+- **The header is `QSO <CALL>`** with a one-line hint (`Parsed from the transcript — nothing to fill in. Ctrl+Enter logs it.`).
+- **The bar exists only while a QSO is open.** In CQ mode it is hidden entirely; there is no preview of a typed line and no empty bar.
+
+### Field rules
 
 - **The opening line is the only place a report is mine.** `KK7BBE 559` opened with `Ctrl`+`Enter` reads as the call plus my report to him, and it makes no difference whether that line was committed by the same keystroke or with `Enter` first and opened afterwards. Everything typed *after* the QSO opens is copy, so its first report is his.
-- **A note is copy for parsing purposes.** `Ctrl`+`Shift`+`Enter` files a line as `NT` instead of `RX`: it is not something I sent and not verbatim copy, but its call, ref, and report are read exactly as an RX line's are. That is where "spotted at K-1234" or "he says he is on the summit" goes, and the ref reaches the record without retyping it. A note never opens a QSO and never counts as `rstSent`.
+- **The `5NN` default is the contest convention.** When the opening line carries no report, the bar seeds `5NN` and labels it `default`: that letter form is what operators send, while the record and every export carry `599`, because ADIF expects a digit. The bar therefore shows what was sent; the log stores what the format requires.
+- **A note is copy for parsing purposes.** `Ctrl`+`Shift`+`Enter` files a line as `NT` instead of `RX`: it is not something I sent and not verbatim copy, but its call, ref, state, and report are read exactly as an RX line's are. That is where "spotted at K-1234" or "he says he is on the summit" goes, and the ref reaches the record without retyping it. A note never opens a QSO and never counts as `rstSent`.
 - **His RST is just the first report-shaped token in any later RX or `NT` line.** `GA UR 449 TU BK`, `449 449 K`, `R 449 BK` all give `449`; `UR` is not required. The first such token wins, so a repeat or a confirmation cannot overwrite it.
-- **`N` is a `9`.** A bug or a straight key sends `5NN`, so `5NN`, `57N` and `5N9` are accepted as reports. The transcript keeps the letters that were copied; the record and the export carry `599`, because ADIF and every other logger expect a digit there.
+- **`N` is a `9`.** A bug or a straight key sends `5NN`, so `5NN`, `57N` and `5N9` are accepted as reports. The transcript keeps the letters that were copied; the record and the export carry `599`.
 - **First match, not last.** A later `R 599 TU` is the other station confirming *my* report and must not overwrite the `579` they gave. The same rule stops a repeat of their call from re-seeding the record.
-- **My own call and ref are never candidates**, because both appear in the copy of almost every line (`N7TD DE …`, `CQ POTA K-1234`).
-- **Provenance is shown.** Each cell carries the line and time it came from (`RX 21:04:26`, `NT 21:05:10`, or `the opening line`), so a wrong record is diagnosable instead of mysterious.
-- **Preview before commit, from the typed line only, and empty until then.** Before a QSO opens the bar shows what the line in the field would parse to, so a mistyped call is caught before the QSO exists rather than in the log afterwards. It reads nothing out of the transcript — an idle field means an empty bar, even when the last thing copied contains a call. A cell with nothing parsed stays empty too: no `599`, no "waiting" text, so nothing in the preview can be mistaken for a value someone entered. The `599` default appears only once the QSO is open, where it is what the record will actually carry.
-- **Missing values warn, never block.** A QSO logged with no RST heard is still a QSO: the warning is a notice in the transcript and a warn-coloured gap in the Log row.
+- **My own call and refs are never candidates**, because both appear in the copy of almost every line (`N7TD DE …`, `CQ POTA K-1234`). A line can carry several refs — a park-to-summit contact gives one of each — and they are all kept: the field is a list, not a first match.
+- **State comes after the report, not after a keyword.** Nobody sends `QTH WA`; they send `599 WA`. On an RX line the code therefore counts only after the RST, which is why `GA UR 449 TU` is not Georgia. The ambiguous two-letter tokens — `AR`, `DE`, `GA`, `HI`, `IN`, `ME`, `OK`, `OR`, `PA` — get no special case once that rule is met: a code after the report counts even when the same letters are an exchange word, so `599 OK` is Oklahoma. A note is different: it is operator-typed on purpose, so a state code anywhere in an `NT` line counts. First match wins, and the opening line is never read.
+- **A grid is a grid.** A 4- or 6-character Maidenhead locator needs no marker and no position rule: two letters `A`-`R`, two digits, optionally two letters `A`-`X`. `CN97`, `CN97AR` and `cn97ar` all count, the stored value is upper-case, and a six-character code stays one field — it is not split into a main square and an extension. First match wins, and the opening line is never read.
+- **Provenance is shown per row.** The note column carries the line and time the value came from (`RX 21:04:26`, `NT 21:05:10`, or `the opening line`), so a wrong record is diagnosable instead of mysterious. Below 680 px the column is dropped rather than wrapping, so on a phone the value is visible and its source is not — the one place where the bar trades diagnosis for width.
+- **Nothing is previewed.** With no QSO open the bar is gone, so a mistyped call is caught by reading the committed line — or by opening and correcting in the Log — not by a shadow record in the bar. That keeps the bar honest: everything in it is in the QSO.
+- **Missing values warn, never block.** A QSO logged with no RST heard is still a QSO: the bar simply has no `RST rcvd` row, the transcript notice says `no RST heard`, and the Log row colours that cell. A missing report, state, grid, or ref never refuses a log; only a missing callsign does, because an unnamed record cannot be keyed back to a station.
 - **The call is fixed once the QSO opens.** A mis-heard call is corrected in the Log afterwards (Edit on the row), not by refocusing a field mid-QSO. That is the tradeoff that keeps the single field honest: corrections are post-hoc and can use ordinary inputs and tabbing, because no station is waiting on them.
 - **Parsing is not state inference.** Fields are derived; the QSO state is not. Only `Ctrl`+`Enter` opens or closes a QSO.
 
@@ -103,13 +132,56 @@ The QSO bar is a view of the transcript, so there is nothing to fill in. The win
 
 ## Transcript rendering
 
-- Direction is colour plus a left gutter mark, never colour alone — daylight readability on a phone screen is poor and colour is the first thing to fail. `TX` is solid blue, `RX` solid green, `NT` a dashed grey edge: a note must not read as traffic when the transcript is skimmed later.
+- Direction is colour plus a left gutter mark, never colour alone — daylight readability on a phone screen is poor and colour is the first thing to fail. `TX` is solid blue, `RX` solid green, `NT` a dashed grey edge: a note must not read as traffic when the transcript is skimmed later. The opening line's gutter reads `QSO` in ink, not `RX`.
+- **Every traffic line carries its source**, small and muted after the text: `typed`, `macro`, `paddle`, or `keyed`. A copied line and a keyed one look different at a glance, and a macro's text is not mistaken for something the operator composed on the spot.
 - **A TX line is posted before it is sent, and fills in as it goes.** The whole text goes into the transcript the moment it is queued, drawn grey, and each character turns black as the Keyer confirms it keyed that character. The transcript therefore shows the send happening, not text appearing after the fact, and it is the on-screen proof that the radio actually transmitted. A stopped or pre-empted send leaves the rest grey, with a notice line saying how many characters never went out; the line's stored text is only what the Keyer confirmed, so a half-sent line can never read as a completed one.
 - Notes are kept in the session and in the transcript sidecar, and are never sent to the Keyer.
-- Monospace, large enough to read at arm's length with the phone on a table. The transcript is the primary record, so it gets the screen space; the QSO bar is one line of derived values.
-- Non-traffic state changes — QSO opened, QSO logged, paddle pre-emption — are written into the transcript as a notice line. The record then explains itself without a dialog.
+- Monospace, large enough to read at arm's length with the phone on a table. The transcript is the primary record, so it gets the screen space; the QSO bar is a compact block that appears only while a QSO is open.
+- Non-traffic state changes — QSO opened, QSO logged, send stopped, paddle pre-emption — are written into the transcript as an italic notice line. The record then explains itself without a dialog.
 - The list is virtualised with a capped render window. A long activation session runs to hundreds of thousands of lines and must not degrade typing latency.
-- Autoscroll follows new lines unless the operator has scrolled up, in which case it stops until they return to the bottom.
+- Autoscroll follows new lines unless the operator has scrolled up, in which case it stops until they return to the bottom. A **`Jump to latest`** button appears while they are scrolled up and returns them to the tail in one press, so catching up never requires finding the bottom by hand.
+
+---
+
+## Sessions
+
+A session is one operating period at one location — an activation, or a chase session ([`logger.md`](logger.md)). This screen is the only place one is created or entered, and ordinary inputs and tabbing are allowed here, like the Log's edit form: no station is waiting on it.
+
+- **Active session card.** The session Operate and Log belong to, marked `ACTIVE`: activities, my refs, `Started` (UTC), QSO count, and the export state — green `Exported 21:04`, or the same warn-coloured `No export yet for this session` the Log shows. Its actions are `Operate` and `Export`. Notes are edited inline, immediate like every other field in the app, because a session note is not a QSO comment and this is its only home.
+- **`New session`** is an inline form, never a modal: my call (prefilled from Settings), activities, one or more refs with the format hint for each activity, and optional notes. `Start session` writes the session, makes it active, and switches to Operate; refs and activities are fixed from that moment, because moving to another ref is a new session rather than an edit.
+- **Retiring is implicit.** Starting a new session leaves the old one as a row in the list; there is nothing to close, nothing is copied, and it exports exactly as it did before.
+- **The export nudge.** If the outgoing session has no export, the form says so before the button is pressed — `K-1234 · 214 QSOs · no export`, with an `Export it first` link — and `Start session` still works. A warning that blocks would cost an activation; a warning that is invisible would cost the log.
+- **Past sessions**, newest first: one row each with `Started` (UTC date and time), activities, my refs, QSO count, and export state. Row actions are `Enter`, `Export`, `Delete`.
+- **`Enter` makes that session active.** It is the same session and the same transcript, never a copy; the screen switches to Operate and new lines and QSOs join it. The active session is device-local, so a second device restored from sync starts with none and enters the session it is continuing — which is why entering a past session is a normal action, not an undo.
+- **One active session at a time, and entry changes no ref.** An operator who has moved to another park starts a new session; entering an old one resumes that same operating period and does not rewrite where it happened.
+- **A QSO in flight blocks the change.** While a QSO is open, `Start session` and `Enter` are refused with a toast naming the open QSO, to be logged first. A session change replaces the transcript's context, so it must never happen under a half-typed exchange.
+- **`Delete`** soft-deletes the session and its QSOs behind a second click that names the QSO count; transcript lines stay, as they do for a deleted QSO, so the copy never develops holes.
+
+---
+
+## Log
+
+The Log is the active session's QSO list, where a QSO is read and corrected after the fact. It is not part of the operating loop, which is why ordinary inputs and tabbing are allowed here. With no active session it shows only the shared empty state described under [Screens](#screens).
+
+- **Session summary card** for the active session: activities, my refs, QSO count, and session start, with an export line underneath — warn-coloured "No export yet for this session…" until an export runs, green with the time afterwards. Export is the primary backup, so its state is visible rather than remembered.
+- **Ref check is a nudge, never a block.** If any their-ref (or my ref) fails its activity's format pattern, a warn-coloured box lists the offenders and the ADIF export asks once, with `Export anyway`. A typo is worth flagging; it is not worth losing an activation over.
+- **Search** matches call, ref, state, grid, and UTC date, case-insensitively.
+- **Columns**: `UTC`, `Call`, `Band`, `Freq`, `RST`, `Their ref`, and the row actions. `RST` reads `sent / rcvd`; a missing received report colours the cell. Refs are joined with `·` and coloured when they fail the pattern.
+- **Edit** replaces the row with an inline form — call, RST sent, RST rcvd, their refs, comment — saved with `Save`, abandoned with `Cancel` or `Esc`. A callsign is required. Reports are normalised on save (`5NN` → `599`), and refs are re-parsed from the text: whitespace or comma separated, each token tagged by the pattern it fits, with anything unmatched tagged as the current activity so the ref check will catch it instead of silently dropping it.
+- **Delete is immediate** and removes only the QSO record; transcript lines stay, because the transcript is never edited.
+- **Two exports**: ADIF for the log, and a transcript sidecar (`session`, `qsos`, `lines`) for everything else. Both download from the Log header, named with the UTC date and my ref.
+- **Two empty states.** With no active session, the screen is the shared `No session` block and nothing else. With a session but no matching rows, the list says no QSOs match, every line is still there, and CQ chatter is never exported.
+
+---
+
+## Settings
+
+Changes apply immediately; there is no Save button, because there is no modal in this app.
+
+- **Account and sync** — optional, and the log works without it. Signed out: email and password with `Create account` / `Sign in`; the first upload waits for address verification. Signed in: who, status, last sync, queued count, then `Sync now`, `Sign out`, `Delete account`. Deleting the account needs a second click within a few seconds, and the button says so; the local log is kept either way. The two sync switches (`Sync transcript text`, `Sync over cellular`) and the server URL live here too. Off, only QSOs and settings sync — notes and the copy stay on the device.
+- **Station**: my call, band, frequency in kHz. My call is the default for the next session; an open session keeps the call it started with. Activity and refs are not here: they belong to the session, are chosen on the Sessions screen when it starts, and are never edited afterwards. The ref format hint (`K-1234, VE-5678` / `W7A/PE-001`) lives in that form, next to the field it constrains.
+- **Keyer**: port (a list, including `none (typing only)`), iambic mode A/B, speed (5–50 WPM), pitch (400–1000 Hz), volume (1–5), sidetone on/off. Volume is PWM duty at the keyer, so it is a real level, not a mute. Every change is pushed to the Keyer when it is connected.
+- **Macros per activity**: eight inputs, labelled `F1`–`F8`, live-applied as they are typed. Tokens `<call> <mycall> <ref> <rst> <freq>` are resolved at send time; `<call>` is `?` until a call is known and `<rst>` falls back to the `5NN`/`599` default. A macro goes out as one `SEND` line, so 128 bytes is the ceiling.
 
 ---
 
@@ -123,7 +195,7 @@ The connection is visible at all times in the station strip, because a silent ke
 - **Sending** — a `SEND` is in flight; `Esc` is armed.
 - **Error** — the last line was an `ERR`; the raw text is shown in Diagnostics, not in the Operate screen.
 
-Sending while disconnected is refused with a visible notice rather than silently typed into the transcript as if it went out.
+Sending while disconnected is refused with a visible notice rather than silently typed into the transcript as if it went out. The Keyer cell itself is a button: clicking it connects or disconnects, and its tooltip names the port and the state.
 
 - **Paddle always wins.** Paddle input during an app-initiated send aborts that send and hands control to the paddle (standard keyer practice — an operator grabbing the paddle must never have to wait). The Keyer reports this as `< ABORT PADDLE`, and the app surfaces it rather than silently dropping the buffer.
 
@@ -136,6 +208,7 @@ Sync is background, so it gets one small line in the station strip and nothing e
 | State | Reads |
 | --- | --- |
 | No account | `Sign in` |
+| Before the first sync | `Synced never` |
 | Up to date | `Synced 2m` |
 | Working | `Syncing 12` |
 | Offline, queue growing | `Offline · 12 waiting` |
@@ -144,18 +217,19 @@ Sync is background, so it gets one small line in the station strip and nothing e
 - **Never a modal, never a transcript line.** The transcript is traffic; a network event is not traffic, and a log that fills with "synced 5 records" stops being readable. Detail goes to Diagnostics.
 - **Never blocks.** Typing, sending and logging do not wait for it, and a sync that fails during a QSO is invisible until the operator looks at the strip.
 - **The queue depth is always visible** when sync is off or failing, so switching sync off — or a dead network — is a visible choice rather than silent data loss.
-- **Signing in on an empty device shows a restore**, not a blank log: the transcript fills in with a `Restoring…` marker until the last batch lands, and the app is usable the whole time.
-- **The status line is the only control.** Signed out, clicking it opens Settings at the account form; signed in, it syncs now. There is no separate sync button on the Operate screen, and no keyboard shortcut: a network action does not deserve one of the operator's keys.
+- **Signing in keeps the local log and queues all of it for upload.** On an empty device it shows a restore, not a blank log: the transcript fills in with a `Restoring…` marker until the last batch lands, and the app is usable the whole time.
+- **The status line is the only control.** Signed out, clicking it opens Settings at the account form and focuses the email field; signed in, it syncs now. There is no separate sync button on the Operate screen, and no keyboard shortcut: a network action does not deserve one of the operator's keys.
 
 ---
 
 ## Diagnostics
 
-A raw line monitor with direction prefixes and a timestamp per line, plus the port name and baud. It exists because the first bring-up of any serial device fails silently: without it, "the keyer doesn't work" is unfalsifiable.
+A raw line monitor with direction prefixes and a timestamp per line, plus the port name, baud, framing, and Keyer state. It exists because the first bring-up of any serial device fails silently: without it, "the keyer doesn't work" is unfalsifiable.
 
-It is also the loopback test: send `> ID?` by hand, watch `< ID ...` come back, then `> SEND TEST` and watch `TX` events arrive while the radio is on a dummy load.
-
-The lower half of the screen is the sync log: the last push and pull, counts, the clock offset against the server, and any record a conflict or a validation error dropped. "My other device is missing a QSO" has to be answerable without a debugger.
+- **Hand commands**: the box at the bottom sends a raw line and prints the reply — `ID?`, `PING`, `CFG?`, `SPD n` (5–50, rejected otherwise), `STOP`, `SEND <text>`. An unrecognised line comes back as `ERR UNKNOWN_CMD`, exactly as the Keyer would answer it.
+- It is also the loopback test: send `ID?` by hand, watch `< ID ...` come back, then `SEND TEST` and watch `TX` events arrive while the radio is on a dummy load. The monitor keeps a capped buffer (roughly 400 lines) so a long session cannot grow without bound, and `Clear` empties it.
+- **Sync events are written into the same monitor** as italic notes: last push and pull, counts, device id, clock offset, and any record a conflict or a validation error dropped. "My other device is missing a QSO" has to be answerable without a debugger.
+- `Connect` / `Disconnect` sits in the Diagnostics header, mirroring the station-strip cell.
 
 ---
 
@@ -164,6 +238,23 @@ The lower half of the screen is the sync log: the last push and pull, counts, th
 Deliberately left out, so the single-field model stays small:
 
 - **Command line.** A `/qsy 14063`, `/export`, `/speed 28` prefix on the input line would make band changes reachable without leaving Operate. Operator notes and comments stay in the Log for now.
+- **Mode selection.** Every QSO logs as `CW` in the mockup; `mode` exists in the record and the export but has no control until a non-CW mode is supported.
 - **Macro editing while operating.** Macros are edited in Settings between QSOs.
 - **Any sync control on the Operate screen.** No manual sync button, no account banner, no "last synced" toast during a QSO. The status line in the station strip is the whole interface while operating.
-- **In-QSO correction.** Editing the call, RSTs, or ref mid-QSO would mean a second input or a focus change; corrections are post-hoc (above).
+- **In-QSO correction.** Editing the call, RSTs, refs, state, or grid mid-QSO would mean a second input or a focus change; corrections are post-hoc, on the Log screen.
+- **Session switching from the Operate screen.** No key starts or enters a session; `Alt`+`2` and the Sessions screen are the only way, because a session change replaces what the input line is recording and must never be a stray chord.
+
+---
+
+## Mockup deltas
+
+The prototype is clickable, not the product. These are the places where it differs from this spec or from [`logger.md`](logger.md), so neither the mockup nor the doc is read as settled by accident.
+
+- **One activity, one ref.** The mockup carries a single `activity` and a single `myRef`, and the station strip, the log header, and the ADIF writer all assume one. The model is `activities` and `myRefs` lists, one export file per my ref; the strip has to show all of them and the new-session form has to edit all of them.
+- **Session shape and management.** There is no session row, no session list, no Sessions screen, and no "no session" state — the mockup always has one implied session. The Log's summary card and `Started` are derived from the oldest QSO's `TIME_ON`, and the header line's date from the oldest QSO. The app has a session record with its own `startedAt`, a fifth screen that creates, enters, and exports sessions, and Operate and Log that stay blank until one is active.
+- **The Log edit form does not cover state or grid.** They are parsed, searched, and exported, but there is no column and no edit field for them, so a misparsed state or grid cannot be corrected anywhere — the one field the post-hoc rule most needs. No `name`/`qth` fields either.
+- **The restore marker is missing.** Sign-in queues the local log and toasts the count; it never shows the `Restoring…` transcript marker the Sync section promises.
+- **Provenance is hidden on a phone.** Below 680 px the QSO bar's note column is removed; the spec wants the source visible, so the layout has to fold it into the row rather than drop it.
+- **The note chord is accepted on every screen.** The `Ctrl`+`Shift`+`Enter` branch runs before the screen check, so a note can be appended while Log or Settings is showing. It should be Operate-only, like every other operating key.
+- **Transcript lines look clickable and are not.** They carry a pointer cursor and a hover tint with no click action. Either the line opens something (a QSO, a detail view) or it should not advertise it.
+- **Mockup-only affordances.** `Alt`+`P` (paddle character), `Alt`+`K` (Keyer connect), `Clear` (empties the transcript and drops an open QSO without logging; the app never deletes transcript lines), the `mockup` tag, the "mockup only" toast text, and the seeded two QSOs plus a dozen transcript lines.
