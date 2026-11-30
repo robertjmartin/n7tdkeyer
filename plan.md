@@ -1,28 +1,289 @@
 # N7TD Logger / Keyer
 
-## Summary
-A fully transcribing logging system for CW (morse code) radio operation. It combines two parts, the N7TD logger which is a PC/Phone/Tablet application. The N7TD keyer is an Ardunio based hardware project to support automatic sending of morse code as well as capture from an iambic paddle.
+A fully transcribing logging system for CW (morse code) radio operation. Two parts:
+
+- **N7TD Logger** — a PC/phone/tablet application. Runs in the browser on desktop, inside a mobile shell on Android.
+- **N7TD Keyer** — a small AVR hardware project that sends morse automatically, accepts an iambic paddle, and reports every character it keys back to the Logger. Built two ways from one circuit and one firmware: a **Nano build** (ATmega328P, assembled on a breadboard or protoboard from a Nano already in the parts box) and a **PCB build** (ATtiny1614 on a custom board). Both are supported long-term; neither replaces the other.
+
+The Logger can be used alone (typing only). The Keyer can be used alone as a standalone iambic keyer with sidetone. Together they produce a complete transcript of both sides of every contact, which is the thing no existing logger does.
+
+An optional account syncs the log to a server, so the log survives a lost phone or a wiped browser profile and follows the operator to a second device. The local log stays authoritative; sync is a background copy, never a place a QSO has to pass through.
+
+---
+
+## Documents
+
+| File | Contents | Read it when |
+| --- | --- | --- |
+| `plan.md` | This file — scope, decisions, architecture, milestones, risks | Starting anything |
+| [`logger.md`](logger.md) | Operating states, data model, storage, export, POTA/SOTA rules, macros | Working on the app |
+| [`loggerUI.md`](loggerUI.md) | Screens, keybindings, transcript rendering, connection state | Working on the app's interface |
+| [`sync.md`](sync.md) | Accounts, sync protocol, conflict rules, server model, privacy, self-hosting | Working on accounts or sync |
+| [`keyer_protocol.md`](keyer_protocol.md) | The serial contract: framing, commands, events | Touching either end of the cable |
+| [`keyerHW.md`](keyerHW.md) | Circuit, pin contract, timers, BOM, mechanical | Building or laying out the board |
+| [`keyerFW.md`](keyerFW.md) | Layers, HAL, portability rules, build targets, tests | Writing keyer code |
+
+Two rules keep the split honest:
+
+- **`keyer_protocol.md` is the only definition of wire behaviour.** Both sides link to it; neither restates it. A change there is a change to the contract.
+- **Decisions live here.** The tables below are the single tracker. Detail documents explain *how*, not *whether*.
+
+---
 
 ## Overview
-The primary use is to log short QSOs. User will use keyboard (on screen or physical) to transcribe what they hear. The idea is to type everything heard without needing to categorize. Other logging apps have different fields for RST, refs as well as a notes field they could log anything else. Navigating between these fields is difficult and does not capture a true transcript.
 
-Sending is captured the the N7TD keyer device. This has 3 physical connections.
+The primary use is to log short QSOs. The operator uses a keyboard (physical or on-screen) to transcribe what they hear, typing continuously in one place instead of hopping between RST, ref, and notes fields. Other logging apps split a contact across fields, which makes it difficult to navigate and impossible to capture a real transcript. Here the transcript *is* the primary record; structured fields are derived from it or captured alongside it.
 
-1. Iamabic Key
-2. Output to radio
-3. Serial connection to Logger app 
+Sending is captured by the Keyer device. Three physical connections:
 
-The operator can send through a few different means. Operating the key directly, goes directly to the radio and also send to the Logger for capture. They can type on the keyboard in the Logger app. They can use automated reponses specific to the activity SOTA, POTA, Contest, etc. 
+1. **Iambic paddle** input (3.5 mm TRS)
+2. **Radio** output — a single key line (3.5 mm), wired exactly as a straight key is
+3. **USB serial** connection to the Logger app
 
-### Modes
+The operator can send four ways, and all four land in the transcript:
 
-#### CQ
-This mode is not in a QSO. Here user is transmitting to anyone. Common transmissions will be "QSL?" and "CQ" type calls. During this mode user will enter a callsign they want to start a QSO with. Other common things to trasmit would be partial callsign "N7?". We log evertying here since we are capturning full transcript but not typically exported as this is not part of a QSL.
+| Method | Path | Transcript source tag |
+| --- | --- | --- |
+| Iambic paddle | Paddle → Keyer → radio, echoed to app | `paddle` |
+| Typing into the app | App → Keyer → radio | `typed` |
+| Macro / canned message | App → Keyer → radio | `macro` |
+| Received CW | Typed by the operator | `typed` (`dir: rx`) |
 
-The operators needs to capture a callsign and an RST of how well they heard that operator to enter QSO mode.
+Activity-specific messages (POTA and SOTA) are macros owned by the app, so they can change per activity without reflashing the Keyer.
 
-#### QSO Transmit
-After a callsign and RST is recorded we enter QSO mode. For short pota/contest style we this can be mostly send automatically with macros. Alternatively messages can be typed on keyboard or with iambic key. Either way the QSO text is logged.
+---
 
-#### QSO Receive
-When receiving during a QSO, the operator will type everything they hear.
+## Confirmed decisions
+
+| Area | Decision |
+| --- | --- |
+| Logger stack | HTML / CSS / TypeScript core interface, single codebase |
+| Logger targets | Desktop browsers + Android; wrapped in a mobile app shell later |
+| Local storage | Local-first, offline-complete — **the local log is the record, the server is a copy** |
+| Accounts | Optional in v1: email + password, one account per operator, no sharing |
+| Cloud sync | **V1 feature.** QSOs, sessions, transcript lines, and station settings sync to a server so the log survives a lost device and follows the operator. Never on the operating path — see [`sync.md`](sync.md) |
+| Sync stack | A small self-hostable Node/TypeScript API (Better Auth) over Postgres (Neon hosted, or any Postgres when self-hosted); Resend for verification and reset email. No single-vendor backend |
+| Sync conflicts | Last-write-wins per record, `device_id` as deterministic tie-break, append-only transcript lines never conflict, deletes are tombstones. No field-level merge, no E2E encryption in v1 |
+| V1 activity | POTA and SOTA — same exchange, one shared QSO model; other activities later |
+| Received CW input | Manual typing only in v1; no audio decode |
+| Keyer link | USB serial, line-based ASCII text protocol |
+| Keyer builds | **Two supported builds from one circuit and one firmware.** Rev A is not a stepping stone to Rev B; both are released and maintained |
+| Keyer MCU — Rev A | **ATmega328P** on an Arduino Nano: 32 KB flash, 2 KB SRAM, hardware USART, onboard 16 MHz crystal |
+| Keyer MCU — Rev B | **ATtiny1614** on a custom board: SOIC-14, 16 KB flash, 2 KB SRAM, hardware USART, internal oscillator |
+| Rev A assembly | Breadboard, protoboard or stripboard. **No SMD anywhere** — the build for anyone who already owns a Nano or has no reflow setup |
+| Rev B assembly | **SMD kit.** DIP was dropped once it was clear USB-C and the bridge chip made a through-hole board impossible anyway |
+| Programming — Rev A | The Nano's bootloader over USB, or ISP. No adapter to buy |
+| Programming — Rev B | **UPDI**, one pin, no bootloader |
+| Keyer USB — Rev A | The Nano's own bridge and connector |
+| Keyer USB — Rev B | Onboard **USB-C receptacle + CH340C** bridge — one cable for power and the COM port |
+| Keyer serial speed | 19200 baud, 8N1 on both builds — several seconds per 20-character line, so bandwidth is irrelevant, and it leaves margin for Rev B's internal oscillator |
+| Keyer firmware | One C++ codebase behind a hardware abstraction layer, running on both builds. Arduino framework on both; the bare `avr-gcc` port is optional hardening, not a release gate |
+| Macro ownership | App owns all macros; Keyer keys text and reports paddle characters |
+| Keyer extras | Built-in sidetone plus a switched phones jack. No speed pot, no mode switch in v1 |
+| Radio interface | One key line, like a straight key — the radio does its own transmit switching (break-in, semi break-in, or VOX); no PTT line |
+| Location reference | One generic ref field — "my ref" and "their ref"; **format-only validation**, no bundled lists, no name lookup |
+| Frequency | Manual band/frequency entry; no CAT |
+| QSO commit | Explicit "Log QSO" action only; no auto-detection of end of QSO |
+| Operating input | **One text field, keyboard first.** No tabbing and no other field on the Operate screen; call, RSTs and ref are parsed from the transcript — the RST typed with `KK7BBE 559` + `Ctrl+Enter` is the report sent, later RX lines carry the report received, and `N` counts as `9` (`5NN` is kept in the transcript, stored and exported as `599`) — and `Ctrl+Enter` both opens and logs the QSO. `Ctrl`+`Shift`+`Enter` files a line as a note (`NT`), parsed like RX for the ref and report but never sent |
+| Transcript export | Sidecar file; ADIF stays clean and standard |
+| Build audience | Open-source DIY project — BOM, schematic, KiCad board files, Gerbers, documented firmware |
+
+---
+
+## Goals and non-goals
+
+### V1 goals
+
+- Type freely, in one continuous transcript, with timestamps and direction.
+- Key text from the app through the Keyer to the radio, with the sent text echoed into the transcript.
+- Capture paddle sending as text, character by character.
+- Run a POTA or SOTA activation: CQ calls, ref-to-ref contacts (park-to-park, summit-to-summit), hunt replies, RST exchange, log and move to the next caller.
+- Produce a clean ADIF 3.1.4 file uploadable to POTA or SOTA, plus a sidecar transcript that round-trips back into the app.
+- Create an account and sync the log, so a lost phone or a wiped browser profile does not lose an activation, and a second device picks up where the first stopped.
+- Work with no internet connection anywhere in the flow — including signed out, mid-sync, and with sync switched off.
+- Be buildable by another ham either way: from a parts list and a Nano they already own, or from the published BOM, schematic, KiCad board files and Gerbers for the custom PCB.
+
+### Explicit non-goals for v1
+
+- Automatic CW decoding from received audio.
+- CAT / rig control, or reading frequency from the radio.
+- Contest operation, serial numbers, Cabrillo export.
+- Field Day, contest, or general ragchew-specific macros.
+- Sharing a logbook between accounts, team or club logs, invitations, live multi-device collaboration (devices converge on the next sync, not in real time).
+- Web dashboard, leaderboards, or any server-side view of the log beyond a restore and an export.
+- Social or passwordless sign-in, passkeys, MFA.
+- Syncing anything to POTA or SOTA: the server stores the log, it never uploads it onward.
+- Keyer support on iOS.
+- Shortwave-listener or SWL logging modes.
+- Assembled or sold hardware. Board files are published; builders order and assemble their own.
+- Spotting of any kind, and any network call to POTA or SOTA — no self-spotting, no spot feeds, no SOTA API. The optional account sync is the only network traffic the app generates, and it only ever talks to the log's own server.
+
+---
+
+## System architecture
+
+```
+            ┌──────────────────────────────────────────┐
+            │  Logger app (HTML/CSS/TS, offline)       │
+            │                                          │
+  keyboard→ │  Transcript engine ── QSO record model   │
+  (typed)   │        │                    │            │
+            │        │              Local store         │
+            │        │           (IndexedDB, UUIDs)    │
+            │   Macro engine              │            │
+            │        │              Export: ADIF +     │
+            │        │              transcript sidecar │
+            └────────┼─────────────────────────────────┘
+                     │  Serial abstraction
+        ┌────────────┴────────────┐
+        │                         │
+   WebSerial (desktop Chromium)   Capacitor USB host (Android)
+        │                         │
+        └────────────┬────────────┘
+                     │ USB virtual COM, 19200 8N1, text lines
+            ┌────────┴─────────┐
+            │  N7TD Keyer      │
+            │  328P or 1614    │
+            │                  │
+ paddle ────┤ dot/dash in      │── key line (opto) ──→ radio KEY
+            │ morse codec      │── sidetone ──→ piezo buzzer
+            └──────────────────┘
+```
+
+The sync service sits beside the app and outside every operating path. Local logging never waits for it:
+
+```
+  Logger app ──HTTPS, gzipped batches──►  Sync API (Node/TS + Better Auth)  ──►  Postgres
+      ▲                                        │
+      └──── pull: records newer than cursor ◄──┘        deployed by the maintainer, or self-hosted
+```
+
+A device with no account, no network, or a dead server is a complete logging app. The contract is in [`sync.md`](sync.md).
+
+The serial abstraction is the important seam: the app's protocol layer never touches `navigator.serial` directly. Two adapters implement one interface (`open`, `write`, `onLine`, `close`):
+
+1. **WebSerialAdapter** — desktop Chromium only (Chrome, Edge, Opera). Chrome on Android also supports WebSerial, but it is not offered in v1.
+2. **CapacitorUsbSerialAdapter** — Android shell, native USB host via a Capacitor/Cordova USB-serial plugin wrapping `usb-serial-for-android`.
+
+`navigator.serial` is unavailable in Firefox and Safari and on iOS under every browser engine. That is the entire reason for the adapter layer, and the reason iOS is typing-only. What travels over the cable is specified in [`keyer_protocol.md`](keyer_protocol.md).
+
+### Platform capability matrix
+
+| Platform | Typing | Keyer (serial) | Local log | ADIF export | Account + sync |
+| --- | --- | --- | --- | --- | --- |
+| Desktop Chrome/Edge | Yes | Yes (WebSerial) | Yes | Yes | Yes |
+| Desktop Firefox/Safari | Yes | No | Yes | Yes | Yes |
+| Android (installed shell) | Yes | Yes (USB host, OTG cable) | Yes | Yes | Yes |
+| Android (browser) | Yes | Not in v1 | Yes | Yes | Yes |
+| iOS / iPadOS | Yes | No | Yes | Yes | Yes |
+
+Sync is a plain HTTPS client, so it is the one cross-platform feature that costs nothing per platform — including iOS, which never gets the Keyer.
+
+---
+
+## Milestones
+
+**M0 — Nano build (hardware truth first)**
+Nano on protoboard + paddle jack + opto + sidetone. Keys the radio, sidetone audible. This is the hardware's first *release*, not a testbed: the circuit, opto and pin contract it proves are shared with the PCB, and the build stays supported afterwards for anyone with a Nano in the drawer.
+
+**M1 — Firmware core + HAL**
+Iambic A/B, morse codec, line protocol, `TX` events, paddle preemption, with `core/` passing the host tests. Verified with a serial terminal and a dummy load; no app needed.
+
+**M2 — Logger core**
+Transcript engine, modes, QSO parsing, IndexedDB repository, macro sending over WebSerial. Verified by loopback: Keyer into a dummy load or sidetone only.
+
+**M3 — Export**
+ADIF 3.1.4 + transcript sidecar, round-trip import. Validated against an ADIF checker and against POTA's and SOTA's upload paths with a small test file.
+
+**M4 — PCB build**
+KiCad schematic and layout for the ATtiny1614 board, then bring-up on the Arduino build via megaTinyCore: fuses, UPDI, CH340C and USB-C, opto, sidetone, auto-reset jumper. Order five boards — the first spin will have errata. This adds the second supported build; it does not retire the first.
+
+**M5 — Android shell**
+Capacitor wrapper, USB host serial adapter, permission flow, OTG cable test on a real phone.
+
+**M6 — Accounts and sync**
+Account creation, verification, sign-in and restore; the outbox and the push/pull loop; tombstones, clock skew, and the cellular switch; `docker compose` self-hosting and server-side export. Success criterion: the convergence test passes with random disconnects, and a QSO logged on a phone appears on a desktop with no export involved. The app must behave identically with no account. Design in [`sync.md`](sync.md).
+
+**M7 — Field test**
+A real POTA or SOTA activation using only this app and keyer. Measure: contacts per minute vs. a normal logger, and how often the operator had to look away from the transcript. Also: log the activation with no signal, then let it sync from the car.
+
+**M8 — Bare-metal port (optional)**
+Add `platform/avr` alongside the Arduino backends: same HAL, same `core/`, same host tests green. This is hardening, not a release gate — both supported builds ship on Arduino. Success criterion: protocol behaviour is byte-identical to the Arduino backend on the same board. If it is not, the abstraction leaked and the interface — not `core/` — gets fixed.
+
+**M9 — Open-source release**
+Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide for each build, flashing and fuse instructions per build, protocol spec, sync server with a one-command deploy.
+
+---
+
+## Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Board resets on serial connect (DTR) — Rev A | App sees a silent port on every connect | `READY`/`ID?` handshake with 2 s retry. A permanent property of the Nano build, not a bug to fix; Rev B has a jumper that disables auto-reset |
+| CH340C driver support varies by OS | Users can't connect at all | It is the best-supported cheap bridge on Windows and Linux; macOS may need a driver. Document install links, and keep the optional UART header so a different dongle works without a respin |
+| Bad fuse bits brick the chip | A builder's board won't boot | Chip is soldered, so this is rework: fuse values documented and scripted, UPDI header always fitted, spares in the kit |
+| Rev B first spin has errata | Rework or a second order | 0 Ω jumpers on the opto drives, test points, spare GPIO broken out, five boards ordered |
+| Headroom differs by build (32 KB vs 16 KB) | A feature fits Rev A and not Rev B | Budget against the smaller part, 16 KB. Same family scales up — ATtiny1616 for pins, ATtiny3216 for 32 KB — same toolchain and HAL |
+| Internal oscillator tolerance vs UART — Rev B | Framing errors, dropped characters | 19200 leaves a wide margin; Rev A has a crystal and cannot show this. Verify Rev B over temperature; a crystal footprint can be added later with no firmware change |
+| SMD kit is harder to build — Rev B | Fewer people finish it | Largely answered by Rev A existing as the no-SMD path. On the PCB: 1.27 mm pitch throughout except the USB-C connector; offer the three SMD parts pre-soldered; document soldering with photos |
+| Framework idioms leak into `core/` | The port becomes a rewrite and the two builds diverge | The `native` target is the gate: `core/` must compile against g++ with no Arduino headers, checked in CI |
+| Timer peripherals differ between the two MCUs | Same firmware behaves differently per build, or works on only one | Each platform owns its tone timer and time base, no framework `tone()` is called, and `core/` may not assume finer than 4 µs. See the timer table in [`keyerHW.md`](keyerHW.md) |
+| 5 V rail droop on a weak USB port | AVR misbehaves, keying glitches | Direct VBUS with polyfuse; specify ≥4.5 V in the build guide; test on a bus-powered hub |
+| Sidetone timer conflicts after the port | Silent keyer or broken element timing | Timer allocation is part of the pin contract, and the tone pin is fixed at schematic time |
+| Low-duty tone is spiky | Key clicks, RFI near the receiver | Volume floor at 10 % duty, series resistor stays, full duty is the default |
+| Sidetone/ground loop noise | Annoying at best, RF at worst | Opto isolation on the key line, short leads, ferrite if needed |
+| Paddle preemption mid-send feels wrong | Operator fights the keyer | Abort-and-hand-over is standard; make the abort visible (LED + `< ABORT`) |
+| Rig has no break-in or VOX | Key line closes but the transmitter never keys | Document the rig menu setting; the keyer behaves like a straight key, so any rig that works with a straight key works here |
+| Android USB permission/OTG quirks per device | M5 slips | Test on at least two phones, one cheap one; keep desktop primary |
+| iOS never gets keyer support | Phone field use is typing-only | Accepted; typing-only is a complete logging app |
+| IndexedDB eviction / lost log | Lost activation | `persist()`, export nudge, sidecar is a backup by default |
+| Transcript volume | UI jank on long sessions | Virtualize the transcript list; cap render window |
+| ADIF non-conformance | POTA or SOTA rejects the upload | Validate against the spec + real upload test in M3 |
+| Format-only refs let a bad ref through | Upload rejected, or the log is wrong | Warning at entry, lint at export, never a block |
+| Losing the log in a server-side bug | Account holders lose an activation and the trust the feature exists to earn | The server is never the only copy: local data survives every server action, deletes are tombstones, convergence tests run in CI, export and server-side export stay available |
+| Sync merging a wrong edit | A wrong call or RST in the log | Last-write-wins is deterministic and the loser is logged in Diagnostics; transcript lines are immutable so the copy is never rewritten |
+| Device clock skew | A newer edit looks older and loses | Server `Date` offset applied per device, ±2 min threshold; the residue is documented, not hidden |
+| Account becomes the only copy | The operator stops exporting and trusts a hobby server | Export nudge stays, server-side export exists, and the UI never calls the account a backup |
+| Email deliverability (verification, reset) | Users cannot verify or recover an account | Dedicated sending domain with SPF/DKIM/DMARC, Resend, and a documented manual-verification path for the maintainer |
+| Privacy of transcripts on a server | Names, QTHs and notes stored where the operator cannot see | Plain notice at sign-up, a `Sync transcript text` switch, at-rest encryption by the provider, deletion and export on demand; no E2E in v1 is stated as a limitation |
+| Running a service, not only an app | Uptime, backups, abuse, cost and support land on a single maintainer | Small API with one job, managed Postgres backups, per-user rate limits, a free tier that covers hobby volume, and a documented self-hosting path |
+| Backend dependency creep | The offline app slowly turns into a client of the server | Signed-out behaviour is in the test suite, and no write path waits on the network |
+
+---
+
+## Proposals open for sign-off
+
+These are additions made while filling out the plan. Cut anything that is scope creep.
+
+1. **TX/RX as a line direction rather than a mode.** Keeps the three original modes as UI banners but removes a mode switch before every transmission.
+2. **`Shift`+`Enter` sends the typed line, `Esc` stops or clears, `Ctrl`+`1`–`8` are macros, `Alt`+`1`–`4` are screens.** `Ctrl`+`Enter` open/log is settled; the rest still needs a field test on an iPhone-size Bluetooth keyboard, mainly whether `Ctrl`-digit is comfortable one-handed and whether typed TX (rather than only macros) earns its key.
+3. **Session as a first-class object.** Lets CQ-mode chatter live somewhere without polluting ADIF, and makes exports per-activation.
+4. **Duplicate-call warning within the current session.** Cheap (a lookup) and common in POTA/SOTA runs. Not in the original plan.
+5. **Raw serial monitor screen.** Makes the loopback test and every future debugging session possible.
+6. **Export nudge on session close.** Protects against the browser eating the log.
+7. **TX is posted grey and inked by the Keyer's own events.** The line appears whole when queued and each character goes black as the device reports it keyed, so the transcript shows what actually went out — a stopped send is visibly half-grey. Costs one sequence number per `TX` event in the protocol.
+8. **Accounts and sync in v1, with the local log as the record.** One small self-hostable API over Postgres rather than a BaaS, a single `records` table with a `jsonb` payload and a `bigserial` pull cursor, last-write-wins with a `device_id` tie-break, tombstones for deletes, an outbox written in the same transaction as every local write, and sync status in the station strip rather than in the transcript. Detail in [`sync.md`](sync.md).
+
+---
+
+## Open decisions
+
+| Decision | Why it is open | When it must be settled |
+| --- | --- | --- |
+| Hosting for the sync API | A small always-on Node service plus managed Postgres; the choice is cost and operational taste, and the app does not depend on it | M6 |
+| End-to-end encryption of synced transcripts | Would protect notes from the server operator, but breaks password reset and server-side restore, which are two of the three reasons the account exists | post-v1, revisit with real users |
+| `Sync transcript text` default | On gives full restore; off is safer and much smaller. Proposed default: on, with the switch prominent at sign-up | M6 |
+| Android USB-serial plugin | Community plugins vary in quality and maintenance | M5 |
+| Storage engine (IndexedDB vs SQLite/WASM) | IndexedDB recommended for v1; revisit at volume | M2, revisit post-v1 |
+| Prosign set (`AR`, `SK`, `BT`, `KN`, others) | Only these four are specified so far | M1 |
+| Whether Keyer should also emit raw paddle element events | Would help future audio/timing analysis, adds protocol noise | M1 |
+| Operator name/QTH entry | Useful for POTA/SOTA but adds typing during a run | M2 |
+| Spotting | Cut from v1 by decision. If it returns: POTA is viable but its spot auth is unverified; SOTA denies API write access to new apps and requires an approved, non-AI-generated client | Post-v1 |
+| Two-fer / multi-ref sessions | The model allows one `myRef` per session, but POTA activations can legitimately sit in two parks | Post-v1 |
+| ATtiny1614 vs 1616 / 3216 | Same family and toolchain; 1616 adds pins, 3216 adds flash. Only revisit if the build outgrows 16 KB or runs short of spares | M4 |
+| UPDI programming route | A 3-pin header works with a $5 SerialUPDI adapter, but builders may prefer the onboard CH340C switched to UPDI with a jumper | M4 |
+| Pre-soldered SMD option for kits | USB-C and CH340C are the only SMD parts, so this decides how beginner-friendly the kit is | M4 |
+| Software phones routing | The switched jack decides mechanically. A GPIO plus a PNP switch would allow software selection and both-at-once, at the cost of a pin and three parts | post-v1 |
+| Louder sidetone | The transistor adds drive, not level — 5 V sets the ceiling. A resonant cavity behind the disc, or a bridge-tied drive at the same supply, are the routes up | post-v1 |
+| EEPROM persistence of WPM / sidetone defaults | Keyer starts at defaults until the app sends `SPD`; a keyer that forgets its speed is annoying | M1 |
+| Whether to do the bare-metal port at all | Arduino now serves both builds. The port buys timer clarity and vendor independence, at the cost of a third backend to maintain | M8 |

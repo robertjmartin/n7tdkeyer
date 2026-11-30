@@ -1,0 +1,2511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>N7TD Logger — mockup</title>
+<style>
+  :root {
+    --paper: #f2f0e9;
+    --surface: #fffefb;
+    --ink: #15181d;
+    --muted: #5f6774;
+    --line: #d8d3c6;
+    --tx: #0d4f9e;
+    --rx: #136b41;
+    --warn: #8a5300;
+    --bad: #a12a1e;
+    --sel: #fbeeae;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 940px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+  }
+
+  /* ---------- top bar ---------- */
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: .5rem .75rem;
+    flex-wrap: wrap;
+    padding: .55rem .8rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand { display: flex; align-items: baseline; gap: .45rem; margin-right: auto; }
+  .brand b { font: 800 1.05rem/1 var(--mono); letter-spacing: .09em; }
+  .brand span.name { font-size: .9rem; color: var(--muted); }
+  .tag {
+    font: 700 .6rem/1 system-ui, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: .25rem;
+    padding: .22rem .32rem;
+  }
+
+  .tabs { display: flex; gap: .15rem; }
+  .tab {
+    border: 1px solid transparent;
+    background: none;
+    color: var(--muted);
+    font-size: .82rem;
+    font-weight: 600;
+    padding: .42rem .58rem;
+    border-radius: .4rem;
+    cursor: pointer;
+  }
+  .tab:hover { background: #eae6db; color: var(--ink); }
+  .tab.is-on { background: var(--ink); color: #fff; }
+
+  main { flex: 1; min-height: 0; display: flex; }
+
+  .screen { flex: 1; min-height: 0; display: none; flex-direction: column; }
+  .screen.is-on { display: flex; }
+  .screen.scrolly { overflow-y: auto; padding: 1rem .9rem 2rem; }
+
+  /* ---------- operate: banner ---------- */
+
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .5rem .8rem;
+    background: var(--ink);
+    color: #fff;
+  }
+  .banner .mode {
+    font: 800 1.15rem/1 var(--mono);
+    letter-spacing: .14em;
+  }
+  .banner .mode-sub {
+    font-size: .78rem;
+    color: #b9bfc9;
+    margin-left: .1rem;
+  }
+  .banner-left { display: flex; align-items: baseline; gap: .5rem; margin-right: auto; }
+  .kb-hint {
+    display: flex;
+    align-items: center;
+    gap: .3rem;
+    font-size: .72rem;
+    color: #b9bfc9;
+    white-space: nowrap;
+  }
+  .kb-hint kbd {
+    font: 700 .66rem/1 var(--mono);
+    color: #fff;
+    border: 1px solid #3a404a;
+    border-bottom-width: 2px;
+    border-radius: .25rem;
+    padding: .16rem .3rem;
+  }
+
+  /* ---------- operate: station strip ---------- */
+
+  .station {
+    display: flex;
+    align-items: stretch;
+    gap: .1rem;
+    padding: .35rem .5rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+  .stat { padding: .1rem .55rem; border-right: 1px solid var(--line); min-width: 0; }
+  .stat:last-of-type { border-right: 0; }
+  .stat label {
+    display: block;
+    font-size: .6rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .stat b { font: 600 .92rem/1.3 var(--mono); white-space: nowrap; }
+
+  .keyer-state {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+    padding: .25rem .5rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .keyer-state .dot {
+    width: .55rem; height: .55rem; border-radius: 50%;
+    background: #9aa1ac;
+    box-shadow: 0 0 0 3px #9aa1ac22;
+  }
+  .keyer-state[data-state="connecting"] .dot { background: var(--warn); box-shadow: 0 0 0 3px #8a530022; }
+  .keyer-state[data-state="ready"] .dot { background: var(--rx); box-shadow: 0 0 0 3px #136b4122; }
+  .keyer-state[data-state="sending"] .dot { background: var(--tx); box-shadow: 0 0 0 3px #0d4f9e22; }
+  .keyer-state[data-state="error"] .dot { background: var(--bad); box-shadow: 0 0 0 3px #a12a1e22; }
+  .ks-label { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); }
+  .ks-value { font-size: .8rem; font-weight: 700; }
+  .ks-wpm { font: 600 .72rem/1 var(--mono); color: var(--muted); }
+
+  /* sync status: one line in the station strip, never in the transcript */
+  .sync-state {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+    padding: .25rem .5rem;
+    margin-left: .35rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sync-state .dot {
+    width: .55rem; height: .55rem; border-radius: 50%;
+    background: #9aa1ac;
+    box-shadow: 0 0 0 3px #9aa1ac22;
+  }
+  .sync-state[data-state="ok"] .dot { background: var(--rx); box-shadow: 0 0 0 3px #136b4122; }
+  .sync-state[data-state="busy"] .dot { background: var(--tx); box-shadow: 0 0 0 3px #0d4f9e22; }
+  .sync-state[data-state="off"] .dot { background: var(--warn); box-shadow: 0 0 0 3px #8a530022; }
+  .sync-state[data-state="warn"] .dot { background: var(--bad); box-shadow: 0 0 0 3px #a12a1e22; }
+
+  /* ---------- transcript ---------- */
+
+  .transcript-wrap { position: relative; flex: 1; min-height: 0; display: flex; }
+  .transcript {
+    flex: 1;
+    margin: 0;
+    padding: .25rem 0 1rem;
+    list-style: none;
+    overflow-y: auto;
+    background: var(--surface);
+  }
+  .line {
+    display: grid;
+    grid-template-columns: 2.1rem 4.3rem minmax(0, 1fr);
+    gap: .45rem;
+    align-items: baseline;
+    padding: .22rem .7rem .22rem .45rem;
+    border-left: 3px solid transparent;
+    font-family: var(--mono);
+    font-size: 1rem;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+  .line .gut { font-size: .72rem; font-weight: 800; letter-spacing: .04em; }
+  .line.tx { border-left-color: var(--tx); }
+  .line.tx .gut { color: var(--tx); }
+  .line.rx { border-left-color: var(--rx); }
+  .line.rx .gut { color: var(--rx); }
+  .line.nt { border-left: 3px dashed var(--muted); }
+  .line.nt .gut { color: var(--muted); }
+  .line.open .gut { color: var(--ink); }
+  .line .ts { font-size: .7rem; color: var(--muted); }
+  .line .body { min-width: 0; overflow-wrap: break-word; }
+  .line.tx .txt { color: var(--ink); }
+  /* text queued to the Keyer but not yet confirmed keyed */
+  .line .txt .pend { color: var(--muted); }
+  .line .src { font-size: .68rem; color: var(--muted); margin-left: .45rem; white-space: nowrap; }
+  .line:hover { background: #f6f3ea; }
+  .line.sys {
+    grid-template-columns: minmax(0, 1fr);
+    font-family: inherit;
+    font-size: .8rem;
+    color: var(--muted);
+    cursor: default;
+    padding: .3rem .7rem;
+  }
+  .line.sys .txt { font-style: italic; }
+  .line.sys:hover { background: none; }
+
+  .jump {
+    position: absolute;
+    right: .7rem;
+    bottom: .6rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 2rem;
+    padding: .35rem .7rem;
+    font-size: .78rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px #0000001a;
+  }
+
+  /* ---------- QSO bar (read-only, derived) ---------- */
+
+  .parsebar {
+    border-top: 1px solid var(--line);
+    background: #f8f6ef;
+    padding: .4rem .6rem .55rem;
+  }
+  .pb-head { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .3rem; flex-wrap: wrap; }
+  .pb-title {
+    font-size: .64rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .pb-hint { font-size: .74rem; color: var(--muted); }
+  .pb-fields { display: grid; grid-template-columns: 1.5fr .8fr .8fr 1.2fr; gap: .4rem; }
+  .pb-field {
+    display: flex;
+    flex-direction: column;
+    gap: .04rem;
+    min-width: 0;
+    padding: .26rem .4rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+  }
+  .pb-field > span {
+    font-size: .55rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .pb-field b {
+    font: 600 .95rem/1.25 var(--mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pb-field i {
+    font: 400 .6rem/1.25 var(--mono);
+    font-style: normal;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: .8rem;
+  }
+  .pb-field[data-empty="1"] { border-style: dashed; }
+  .pb-field[data-empty="1"] b { color: var(--muted); }
+  .pb-field[data-warn="1"] { border-color: var(--warn); background: #fdf7ea; }
+  .parsebar[data-mode="preview"] .pb-field b { color: #3f4a5a; }
+
+  .field { display: flex; flex-direction: column; gap: .12rem; min-width: 0; }
+  .field span {
+    font-size: .58rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .field input {
+    width: 100%;
+    min-width: 0;
+    font: 600 .95rem/1.2 var(--mono);
+    padding: .3rem .4rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+  }
+  .field input:focus { outline: 2px solid var(--ink); outline-offset: 0; }
+
+  /* ---------- macros ---------- */
+
+  .macros {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: .3rem;
+    padding: .45rem .6rem;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .macro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .1rem;
+    padding: .3rem .35rem;
+    background: #f6f3ea;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+    cursor: pointer;
+    min-width: 0;
+    text-align: left;
+  }
+  .macro:hover { background: #ece7d8; }
+  .macro .k { font: 800 .62rem/1 var(--mono); color: var(--muted); letter-spacing: .06em; }
+  .macro .label {
+    font-size: .74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* ---------- actions + composer ---------- */
+
+  .actions { display: flex; gap: .35rem; padding: .5rem .6rem; background: var(--surface); border-top: 1px solid var(--line); flex-wrap: wrap; }
+
+  .btn {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: .4rem;
+    padding: .45rem .7rem;
+    font-size: .84rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: #f1eee4; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #2b313b; }
+  .btn.ghost { background: none; color: var(--muted); }
+  .btn.danger { color: var(--bad); }
+  .btn kbd {
+    font: 700 .62rem/1 var(--mono);
+    border: 1px solid currentColor;
+    border-radius: .2rem;
+    padding: .12rem .24rem;
+    margin-left: .2rem;
+    opacity: .7;
+  }
+  .btn.primary kbd { opacity: .85; }
+
+  .composer {
+    display: flex;
+    gap: .4rem;
+    align-items: center;
+    padding: .5rem .6rem .35rem;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .composer-dir {
+    font: 800 .76rem/1 var(--mono);
+    letter-spacing: .06em;
+    color: #fff;
+    background: var(--rx);
+    padding: .3rem .35rem;
+    border-radius: .3rem;
+  }
+  .composer-dir.is-tx { background: var(--tx); }
+  .composer-dir.is-nt { background: var(--muted); }
+  .composer input {
+    flex: 1;
+    min-width: 0;
+    font: 500 1.02rem/1.3 var(--mono);
+    padding: .5rem .55rem;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+    text-transform: uppercase;
+  }
+  /* the prompt is written in sentence case, it is not traffic */
+  .composer input::placeholder { text-transform: none; }
+  .composer input:focus { outline: 2px solid var(--ink); outline-offset: 0; }
+  .composer .send {
+    border: 1px solid var(--ink);
+    background: none;
+    border-radius: .4rem;
+    padding: .5rem .6rem;
+    font-size: .78rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .hint {
+    padding: 0 .7rem .45rem;
+    margin: 0;
+    font-size: .7rem;
+    color: var(--muted);
+    background: var(--surface);
+  }
+  .hint kbd {
+    font: 600 .68rem/1 var(--mono);
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: .25rem;
+    padding: .1rem .25rem;
+    background: #f6f3ea;
+  }
+
+  /* ---------- log / settings / diagnostics ---------- */
+
+  h1, h2, h3 { margin: 0; font-weight: 700; }
+  h2 { font-size: 1.05rem; letter-spacing: .01em; }
+  h3 {
+    font-size: .68rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 1.4rem 0 .5rem;
+  }
+  h3:first-of-type { margin-top: .2rem; }
+  .muted { color: var(--muted); }
+  .small { font-size: .82rem; }
+
+  .log-head { display: flex; align-items: flex-start; gap: .6rem; flex-wrap: wrap; }
+  .log-head .grow { flex: 1; min-width: 12rem; }
+  .log-actions { display: flex; gap: .35rem; flex-wrap: wrap; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    padding: .7rem .8rem;
+    margin-top: .7rem;
+  }
+  .kv { display: flex; gap: .3rem 1.2rem; flex-wrap: wrap; font-size: .84rem; }
+  .kv div { display: flex; gap: .35rem; }
+  .kv span { color: var(--muted); }
+  .kv b { font-weight: 600; }
+
+  .search {
+    width: 100%;
+    margin-top: .8rem;
+    padding: .5rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+    background: var(--surface);
+    font-size: .9rem;
+  }
+  .search:focus { outline: 2px solid var(--ink); outline-offset: 0; }
+
+  .table-wrap { margin-top: .6rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: .55rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  th {
+    text-align: left;
+    font-size: .6rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: .5rem .55rem;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  td { padding: .45rem .55rem; border-bottom: 1px solid #eae6db; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.call { font: 700 .92rem/1.3 var(--mono); }
+  td.mono { font-family: var(--mono); }
+  td .rowbtn {
+    border: 1px solid var(--line);
+    background: none;
+    border-radius: .3rem;
+    padding: .18rem .4rem;
+    font-size: .72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  td .rowbtn:hover { background: #f1eee4; }
+  td .rowbtn.danger { color: var(--bad); }
+
+  tr.edit-row td { background: #f8f6ef; white-space: normal; }
+  .edit-form { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
+  .edit-form .field { min-width: 5.2rem; }
+  .edit-form .field.wide { flex: 1; min-width: 11rem; }
+  .edit-actions { display: flex; gap: .3rem; margin-left: auto; }
+
+  .lint {
+    margin-top: .7rem;
+    border: 1px solid #e3c48a;
+    background: #fdf6e6;
+    border-radius: .5rem;
+    padding: .6rem .7rem;
+    font-size: .84rem;
+  }
+  .lint b { color: var(--warn); }
+  .lint ul { margin: .35rem 0 .55rem; padding-left: 1.1rem; }
+  .lint code { font-family: var(--mono); }
+
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .8rem; }
+  .grid2 .field input, .grid2 .field select {
+    font: 500 .92rem/1.2 inherit;
+    padding: .42rem .5rem;
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    background: var(--surface);
+    width: 100%;
+  }
+  .row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .row input[type="range"] { flex: 1; min-width: 6rem; accent-color: var(--ink); }
+  .row .val { font: 700 .82rem/1 var(--mono); min-width: 4.5rem; text-align: right; }
+  .switch { display: flex; align-items: center; gap: .45rem; font-size: .88rem; }
+  .switch input { width: 1.1rem; height: 1.1rem; accent-color: var(--ink); }
+
+  .macro-edit { display: grid; gap: .35rem; }
+  .macro-edit label { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); align-items: center; gap: .5rem; }
+  .macro-edit .k { font: 800 .72rem/1 var(--mono); color: var(--muted); }
+  .macro-edit input {
+    width: 100%;
+    font: 500 .84rem/1.2 var(--mono);
+    padding: .35rem .45rem;
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    background: var(--surface);
+  }
+
+  .diag-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+  .diag-meta { font: 600 .8rem/1.4 var(--mono); color: var(--muted); }
+  .diag-log {
+    margin-top: .7rem;
+    background: #12151a;
+    color: #dfe4ea;
+    border-radius: .5rem;
+    padding: .5rem .55rem;
+    height: 46vh;
+    min-height: 14rem;
+    overflow-y: auto;
+    font: .78rem/1.5 var(--mono);
+  }
+  .diag-line { display: grid; grid-template-columns: 4.3rem 1rem minmax(0, 1fr); gap: .35rem; }
+  .diag-line time { color: #7d8794; }
+  .diag-line .arrow { font-weight: 700; }
+  .diag-line.out .arrow { color: #7fb1ff; }
+  .diag-line.in .arrow { color: #6fd39a; }
+  .diag-line.note { grid-template-columns: 1fr; color: #8b95a3; font-style: italic; }
+  .diag-send { display: flex; gap: .4rem; margin-top: .6rem; }
+  .diag-send input {
+    flex: 1;
+    min-width: 0;
+    font: 500 .86rem/1.2 var(--mono);
+    padding: .45rem .5rem;
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    background: var(--surface);
+  }
+
+  /* ---------- toast ---------- */
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 1.1rem;
+    transform: translate(-50%, 1.5rem);
+    background: var(--ink);
+    color: #fff;
+    font-size: .84rem;
+    font-weight: 500;
+    padding: .55rem .85rem;
+    border-radius: .5rem;
+    box-shadow: 0 6px 24px #0000002e;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .16s ease, transform .16s ease;
+    max-width: min(92vw, 30rem);
+    text-align: center;
+    z-index: 20;
+  }
+  .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- responsive ---------- */
+
+  @media (max-width: 680px) {
+    .macros { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .pb-fields { grid-template-columns: 1fr 1fr; }
+    .kb-hint { display: none; }
+    .line { grid-template-columns: 1.9rem 3.9rem minmax(0, 1fr); font-size: .96rem; }
+    .grid2 { grid-template-columns: 1fr; }
+    .brand span.name { display: none; }
+  }
+
+  @media (max-height: 700px) {
+    .hint { display: none; }
+    .station { padding: .2rem .4rem; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <b>N7TD</b>
+      <span class="name">Logger</span>
+      <span class="tag">mockup</span>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Screens">
+      <button class="tab is-on" data-screen="operate">Operate</button>
+      <button class="tab" data-screen="log">Log</button>
+      <button class="tab" data-screen="settings">Settings</button>
+      <button class="tab" data-screen="diag">Diagnostics</button>
+    </nav>
+  </header>
+
+  <main>
+
+    <!-- ================= OPERATE ================= -->
+    <section class="screen is-on" id="screen-operate" aria-label="Operate">
+
+      <div class="banner">
+        <div class="banner-left">
+          <span class="mode" id="modeName">CQ</span>
+          <span class="mode-sub" id="modeSub">not in a QSO</span>
+        </div>
+        <span class="kb-hint">
+          <kbd>Ctrl</kbd><kbd>Enter</kbd>
+          <span id="actLabel">opens a QSO</span>
+        </span>
+      </div>
+
+      <div class="station">
+        <div class="stat"><label>Call</label><b id="stCall">N7TD</b></div>
+        <div class="stat"><label>Ref</label><b id="stRef">K-1234</b></div>
+        <div class="stat"><label>Band</label><b id="stBand">20m</b></div>
+        <div class="stat"><label>Freq</label><b id="stFreq">14.063</b></div>
+        <button class="keyer-state" id="keyerState" data-state="ready" title="Keyer connection — click to disconnect">
+          <span class="dot"></span>
+          <span class="ks-label">Keyer</span>
+          <span class="ks-value" id="keyerValue">Ready</span>
+          <span class="ks-wpm" id="keyerWpm">25 WPM</span>
+        </button>
+        <button class="sync-state" id="syncState" data-state="out" title="No account — the log stays on this device">
+          <span class="dot"></span>
+          <span class="ks-label">Sync</span>
+          <span class="ks-value" id="syncValue">Sign in</span>
+        </button>
+      </div>
+
+      <div class="transcript-wrap">
+        <ol class="transcript" id="transcript" aria-label="Transcript"></ol>
+        <button class="jump" id="jump" hidden>Jump to latest</button>
+      </div>
+
+      <div class="parsebar" id="parsebar" data-mode="preview" aria-live="polite">
+        <div class="pb-head">
+          <span class="pb-title" id="pbTitle">Next QSO</span>
+          <span class="pb-hint" id="pbHint">Type the call and your report to them, then Ctrl+Enter</span>
+        </div>
+        <div class="pb-fields">
+          <div class="pb-field"><span>Call</span><b id="pbCall">—</b><i id="pbCallSrc"></i></div>
+          <div class="pb-field"><span>RST sent</span><b id="pbRstSent">—</b><i id="pbRstSentSrc"></i></div>
+          <div class="pb-field"><span>RST rcvd</span><b id="pbRstRcvd">—</b><i id="pbRstRcvdSrc"></i></div>
+          <div class="pb-field"><span>Their ref</span><b id="pbTheirRef">—</b><i id="pbTheirRefSrc"></i></div>
+        </div>
+      </div>
+
+      <div class="macros" id="macros"></div>
+
+      <div class="actions">
+        <button class="btn primary" id="btnAct">Start QSO <kbd>Ctrl ↵</kbd></button>
+        <button class="btn" id="btnStop">Stop <kbd>Esc</kbd></button>
+        <button class="btn ghost" id="btnClear">Clear</button>
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <span class="composer-dir" id="composerDir">RX</span>
+        <input id="input" placeholder="Type call + your report (559) — Ctrl+Enter opens the QSO" spellcheck="false" autocorrect="off" autocapitalize="characters" autocomplete="off">
+        <button class="send" type="submit">Enter</button>
+      </form>
+
+      <p class="hint">
+        <kbd>Ctrl</kbd>+<kbd>Enter</kbd> open/log · <kbd>Shift</kbd>+<kbd>Enter</kbd> send ·
+        <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> note · <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>8</kbd> macros ·
+        <kbd>Esc</kbd> stop/clear · <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>4</kbd> screens
+      </p>
+    </section>
+
+    <!-- ================= LOG ================= -->
+    <section class="screen scrolly" id="screen-log" aria-label="Log">
+      <div class="log-head">
+        <div class="grow">
+          <h2>Log</h2>
+          <p class="muted small" id="logSession">—</p>
+        </div>
+        <div class="log-actions">
+          <button class="btn" id="btnExportAdif">Export ADIF</button>
+          <button class="btn" id="btnExportJson">Export transcript</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="kv">
+          <div><span>Activity</span><b id="logActivity">POTA</b></div>
+          <div><span>My ref</span><b id="logRef">K-1234</b></div>
+          <div><span>QSOs</span><b id="logCount">0</b></div>
+          <div><span>Started</span><b id="logStarted">—</b></div>
+        </div>
+        <p class="small muted" id="exportState" style="margin:.5rem 0 0"></p>
+      </div>
+
+      <div class="lint" id="lintBox" hidden>
+        <b>Ref check</b> — these refs do not match the <span id="lintActivity">POTA</span> pattern.
+        Format-only validation never blocks a QSO, so the export is still available.
+        <ul id="lintList"></ul>
+        <button class="btn" id="btnExportAnyway">Export anyway</button>
+      </div>
+
+      <input class="search" id="logSearch" placeholder="Search call, ref, or date (UTC)">
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>UTC</th>
+              <th>Call</th>
+              <th>Band</th>
+              <th>Freq</th>
+              <th>RST</th>
+              <th>Their ref</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="qsoBody"></tbody>
+        </table>
+      </div>
+      <p class="muted small" id="logEmpty" hidden>No QSOs match. Every line in the transcript is still there — CQ chatter is never exported.</p>
+    </section>
+
+    <!-- ================= SETTINGS ================= -->
+    <section class="screen scrolly" id="screen-settings" aria-label="Settings">
+      <h2>Settings</h2>
+      <p class="muted small">Changes apply immediately — there is no Save button, because there is no modal in this app.</p>
+
+      <h3>Account &amp; sync</h3>
+      <div class="card" id="accountCard">
+        <div id="acctOut">
+          <p class="small muted" style="margin:0 0 .6rem">
+            Optional. The log works without it — an account copies it to a server so a lost phone
+            is not a lost activation, and a second device picks up where this one stopped.
+          </p>
+          <div class="grid2">
+            <label class="field"><span>Email</span><input id="acctEmail" type="email" placeholder="you@example.com" spellcheck="false" autocomplete="username"></label>
+            <label class="field"><span>Password</span><input id="acctPass" type="password" placeholder="at least 8 characters" autocomplete="current-password"></label>
+          </div>
+          <div class="row" style="margin-top:.6rem;gap:.4rem">
+            <button class="btn primary" id="btnCreateAcct">Create account</button>
+            <button class="btn" id="btnSignIn">Sign in</button>
+          </div>
+          <p class="small muted" style="margin:.55rem 0 0" id="acctNote">
+            The first upload waits until the address is verified. Nothing else here needs an account.
+          </p>
+        </div>
+        <div id="acctIn" hidden>
+          <div class="kv">
+            <div><span>Signed in</span><b id="acctWho">—</b></div>
+            <div><span>Status</span><b id="acctStatus">—</b></div>
+            <div><span>Last sync</span><b id="acctLast">—</b></div>
+            <div><span>Queued</span><b id="acctQueue">0</b></div>
+          </div>
+          <div class="row" style="margin-top:.6rem;gap:.4rem">
+            <button class="btn" id="btnSyncNow">Sync now</button>
+            <button class="btn ghost" id="btnSignOut">Sign out</button>
+            <button class="btn ghost" id="btnDeleteAcct">Delete account</button>
+          </div>
+          <div class="row" style="margin-top:.7rem">
+            <label class="switch"><input type="checkbox" id="sSyncText" checked> Sync transcript text</label>
+            <label class="switch"><input type="checkbox" id="sSyncCell"> Sync over cellular</label>
+          </div>
+          <p class="small muted" style="margin:.55rem 0 0">
+            Off, only QSOs and settings sync — notes and the copy itself stay on this device.
+            Sync is never on the operating path: typing and logging never wait for it.
+          </p>
+        </div>
+        <label class="field" style="margin-top:.7rem"><span>Server</span><input id="sServer" value="https://sync.n7td.app" spellcheck="false"></label>
+      </div>
+
+      <h3>Station</h3>
+      <div class="grid2">
+        <label class="field"><span>My call</span><input id="sCall" value="N7TD" spellcheck="false"></label>
+        <label class="field"><span>Activity</span>
+          <select id="sActivity">
+            <option value="POTA">POTA</option>
+            <option value="SOTA">SOTA</option>
+          </select>
+        </label>
+        <label class="field"><span>My ref</span><input id="sRef" value="K-1234" spellcheck="false"></label>
+        <label class="field"><span>Band</span><input id="sBand" value="20m" spellcheck="false"></label>
+        <label class="field"><span>Frequency (kHz)</span><input id="sFreq" value="14063" inputmode="numeric"></label>
+        <div class="field"><span>&nbsp;</span><span class="small muted" id="sRefNote"></span></div>
+      </div>
+
+      <h3>Keyer</h3>
+      <div class="grid2">
+        <label class="field"><span>Port</span>
+          <select id="sPort">
+            <option value="usbserial-1420">usbserial-1420</option>
+            <option value="ttyUSB0">/dev/ttyUSB0</option>
+            <option value="">none (typing only)</option>
+          </select>
+        </label>
+        <div class="field"><span>Iambic mode</span>
+          <div class="row" style="gap:.3rem">
+            <button class="btn" id="sModeA">Mode A</button>
+            <button class="btn" id="sModeB">Mode B</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="margin-bottom:.5rem">
+          <strong class="small">Speed</strong>
+          <input type="range" id="sWpm" min="5" max="50" value="25">
+          <span class="val" id="sWpmVal">25 WPM</span>
+        </div>
+        <div class="row" style="margin-bottom:.5rem">
+          <strong class="small">Pitch</strong>
+          <input type="range" id="sPitch" min="400" max="1000" step="10" value="700">
+          <span class="val" id="sPitchVal">700 Hz</span>
+        </div>
+        <div class="row">
+          <strong class="small">Volume</strong>
+          <input type="range" id="sVol" min="1" max="5" value="3">
+          <span class="val" id="sVolVal">3 / 5</span>
+        </div>
+        <div class="row" style="margin-top:.7rem">
+          <label class="switch"><input type="checkbox" id="sSide" checked> Sidetone on</label>
+          <span class="small muted">Volume is PWM duty at the keyer, so this is not just a mute.</span>
+        </div>
+      </div>
+
+      <h3>Macros — <span id="macroActivity">POTA</span></h3>
+      <p class="muted small" style="margin-top:0">
+        Tokens <code>&lt;call&gt; &lt;mycall&gt; &lt;ref&gt; &lt;rst&gt; &lt;freq&gt;</code> are resolved at send time.
+        A macro goes out as one <code>SEND</code> line, so 128 bytes is the ceiling.
+      </p>
+      <div class="macro-edit" id="macroEditor"></div>
+    </section>
+
+    <!-- ================= DIAGNOSTICS ================= -->
+    <section class="screen scrolly" id="screen-diag" aria-label="Diagnostics">
+      <div class="diag-head">
+        <h2 style="margin-right:auto">Diagnostics</h2>
+        <button class="btn" id="btnConnect">Disconnect</button>
+        <button class="btn ghost" id="btnDiagClear">Clear</button>
+      </div>
+      <p class="diag-meta" id="diagMeta">—</p>
+      <p class="diag-meta" id="syncMeta">Sync — no account.</p>
+      <p class="muted small" style="margin:.4rem 0 0">
+        Raw line monitor, both directions. This is the loopback test: send <code>ID?</code> by hand,
+        watch <code>&lt; ID</code> come back, then <code>SEND TEST</code> and watch <code>TX</code> events arrive.
+        Sync lines are here too: last push and pull, counts, and any record that was dropped.
+      </p>
+
+      <div class="diag-log" id="diagLog"></div>
+
+      <form class="diag-send" id="diagForm" autocomplete="off">
+        <span class="composer-dir">></span>
+        <input id="diagInput" placeholder="ID?  ·  SPD 30  ·  SEND TEST  ·  CFG?" spellcheck="false">
+        <button class="btn" type="submit">Send</button>
+      </form>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  // ------------------------------------------------------------------ state
+
+  var state = {
+    screen: 'operate',
+    activity: 'POTA',
+    myCall: 'N7TD',
+    myRef: 'K-1234',
+    band: '20m',
+    freqKhz: 14063,
+    wpm: 25,
+    iambic: 'B',
+    sidetone: true,
+    pitch: 700,
+    volume: 3,
+    mode: 'cq',            // 'cq' | 'qso'
+    qso: null,             // { id, startIdx, call } — everything else is derived
+    logEditId: null,
+    follow: true,
+    lines: [],
+    qsos: [],
+    seq: 1,
+    exportedAt: null,
+    macroSets: {
+      POTA: [
+        'CQ POTA CQ POTA DE <mycall> <mycall> K',
+        '<call> 599 599 BK',
+        'TU 73 DE <mycall> QRZ',
+        'TU 73',
+        'QRL? QSY?',
+        'AGN? AGN?',
+        'QRS PSE',
+        'PSE QSY <freq>'
+      ],
+      SOTA: [
+        'CQ SOTA CQ SOTA DE <mycall> <mycall> K',
+        '<call> 599 599 BK',
+        'TU 73 DE <mycall> QRZ',
+        'TU 73',
+        'QRL? QSY?',
+        'AGN? AGN?',
+        'QRS PSE',
+        'PSE QSY <freq>'
+      ]
+    }
+  };
+
+  var MACRO_LABELS = ['CQ', '599 BK', 'TU QRZ', '73', 'QRL?', 'AGN?', 'QRS', 'QSY'];
+
+  var keyer = { state: 'ready', port: 'usbserial-1420', baud: 19200 };
+
+  // No server in the mockup: these states are faked with timers, but the rules
+  // are the ones in sync.md — local first, a queue, never on the operating
+  // path, and status in the station strip rather than in the transcript.
+  var sync = {
+    signedIn: false,
+    email: null,
+    phase: 'out',          // 'out' | 'ok' | 'busy' | 'off' | 'warn'
+    queue: 0,
+    lastAt: null,
+    syncing: false,
+    timer: null,
+    pendingDelete: 0
+  };
+  var SYNC_DEVICE = 'web-7f3a';
+
+  var sendQueue = [];
+  var sending = null;
+  var toastTimer = null;
+
+  // ------------------------------------------------------------------ helpers
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function nowISO() {
+    return new Date().toISOString();
+  }
+
+  function nowHMS() {
+    return nowISO().slice(11, 19);
+  }
+
+  // lines carry ISO 8601 UTC (the model in logger.md); the transcript shows HH:MM:SS
+  function hms(iso) {
+    var s = String(iso || '');
+    return s.length >= 19 ? s.slice(11, 19) : s;
+  }
+
+  function nowUTCStamp() {
+    var d = new Date();
+    return d.toISOString().slice(0, 10).replace(/-/g, '');
+  }
+
+  function toast(msg) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2600);
+  }
+
+  function id(prefix) { return prefix + (state.seq++); }
+
+  // ------------------------------------------------------------------ patterns
+
+  var PATTERNS = {
+    POTA: /^[A-Z]{1,3}-\d{1,4}$/,
+    SOTA: /^[A-Z0-9]{1,4}\/[A-Z]{2}-\d{3}$/
+  };
+
+  function refValid(ref) {
+    if (!ref) return true;
+    return PATTERNS[state.activity].test(ref);
+  }
+
+  function callsignRe() { return /^[A-Z]{1,2}\d[A-Z]{1,3}$/; }
+
+  // A report is three digits, 1-5 then two digits, where N is how 9 is usually
+  // sent ("5NN" = 599). The transcript keeps what was heard; the record and the
+  // export carry the digit, because ADIF and every other logger expect one.
+  var RST_RE = /^[1-5][0-9N]{2}$/;
+
+  function normRst(v) {
+    var s = String(v == null ? '' : v).toUpperCase().trim();
+    return RST_RE.test(s) ? s.replace(/N/g, '9') : s;
+  }
+
+  function parseText(text) {
+    var out = {};
+    var mine = (state.myCall || '').toUpperCase().split('/')[0];
+    // split on whitespace and trim punctuation, so a ref keeps its hyphen
+    // ("K-9876," -> "K-9876") and "AGN?" still reads as a word.
+    var tokens = String(text).toUpperCase().trim().split(/\s+/).map(function (t) {
+      return t.replace(/^[^A-Z0-9\/]+/, '').replace(/[^A-Z0-9\/]+$/, '');
+    }).filter(Boolean);
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i];
+      // never take my own call or my own ref as the QSO's — the copied line
+      // almost always contains both ("N7TD DE KE5ABC", "CQ POTA K-1234")
+      if (!out.call && callsignRe().test(t) && t !== mine) { out.call = t; continue; }
+      if (!out.ref && t !== state.myRef && PATTERNS[state.activity].test(t)) { out.ref = t; continue; }
+      if (!out.rst && RST_RE.test(t)) { out.rst = normRst(t); }
+    }
+    return out;
+  }
+
+  // The gutter tag for a line: a note is neither copy nor something I sent, so
+  // it gets its own mark instead of being filed under TX or RX.
+  function dirTag(l) {
+    return l.dir === 'tx' ? 'TX' : l.dir === 'nt' ? 'NT' : 'RX';
+  }
+
+  function describeLine(l) {
+    return l ? dirTag(l) + ' ' + hms(l.ts) : '';
+  }
+
+  // Nothing in the QSO record is typed by hand: the call, both RSTs and their
+  // ref are read out of the transcript. First match wins, so a later "R 599"
+  // cannot overwrite the report the other station actually gave.
+  //
+  // The opening line is the one place a report is mine: "KK7BBE 559" opened
+  // with Ctrl+Enter means 559 is what I am giving him. Everything typed after
+  // the QSO opens is copy, so its first RST is what he gave me.
+  function deriveFromLines(fromIdx) {
+    var d = { call: null, rstSent: null, rstRcvd: null, theirRef: null, src: {} };
+    for (var i = Math.max(0, fromIdx || 0); i < state.lines.length; i++) {
+      var l = state.lines[i];
+      if (l.dir === 'sys') continue;
+      var t = parseText(l.text);
+      if (l.dir === 'tx') {
+        if (!d.rstSent && t.rst) { d.rstSent = t.rst; d.src.rstSent = l; }
+        continue;
+      }
+      if (!d.call && t.call) { d.call = t.call; d.src.call = l; }
+      if (!d.theirRef && t.ref) { d.theirRef = t.ref; d.src.theirRef = l; }
+      if (l.opensQso) {
+        if (!d.rstSent && t.rst) { d.rstSent = t.rst; d.src.rstSent = l; }
+        continue;
+      }
+      if (!d.rstRcvd && t.rst) { d.rstRcvd = t.rst; d.src.rstRcvd = l; }
+    }
+    return d;
+  }
+
+  // ------------------------------------------------------------------ transcript
+
+  function addLine(opts) {
+    var line = {
+      id: id('l'),
+      ts: opts.ts || nowISO(),
+      dir: opts.dir,
+      src: opts.src || 'typed',
+      // `text` is what the Keyer has confirmed keying. For a TX line, `queued` is
+      // what was handed to it: the difference is the part still grey on screen.
+      text: opts.text || '',
+      queued: opts.queued || null,
+      qsoId: opts.qsoId || null,
+      // set on the line typed *with* Ctrl+Enter: its RST is my report to them
+      opensQso: opts.opensQso || false
+    };
+    state.lines.push(line);
+    renderLine(line);
+    // Every local write is also a sync write — but sync is told, never asked.
+    if (line.dir !== 'sys') syncPending('line');
+    return line;
+  }
+
+  function sysLine(text) {
+    addLine({ dir: 'sys', src: 'app', text: text });
+  }
+
+  function renderLine(line) {
+    var li = document.createElement('li');
+    li.className = 'line ' + line.dir + (line.opensQso ? ' open' : '');
+    li.dataset.id = line.id;
+
+    if (line.dir === 'sys') {
+      li.innerHTML = '<span class="txt">' + esc(line.text) + '</span>';
+    } else {
+      var dirLabel = line.opensQso ? 'QSO' : dirTag(line);
+      li.innerHTML =
+        '<span class="gut">' + dirLabel + '</span>' +
+        '<time class="ts">' + esc(hms(line.ts)) + '</time>' +
+        '<span class="body"><span class="txt">' + bodyHtml(line) + '</span>' +
+        '<span class="src">' + esc(line.src) + '</span></span>';
+    }
+
+    $('#transcript').appendChild(li);
+    if (state.follow) scrollToLatest();
+  }
+
+  // The sent prefix is ink, everything the Keyer has not confirmed yet is grey.
+  function bodyHtml(line) {
+    var rest = pendingOf(line);
+    return esc(line.text) + (rest ? '<span class="pend">' + esc(rest) + '</span>' : '');
+  }
+
+  function pendingOf(line) {
+    if (!line.queued || line.queued.length <= line.text.length) return '';
+    return line.queued.slice(line.text.length);
+  }
+
+  function paintLine(line) {
+    var li = $('.line[data-id="' + line.id + '"]');
+    if (!li) return;
+    var txt = $('.txt', li);
+    if (txt) txt.innerHTML = bodyHtml(line);
+    if (state.follow) scrollToLatest();
+  }
+
+  function scrollToLatest() {
+    var t = $('#transcript');
+    t.scrollTop = t.scrollHeight;
+    state.follow = true;
+    $('#jump').hidden = true;
+  }
+
+  function clearTranscript() {
+    state.lines = [];
+    if (state.mode === 'qso') { state.mode = 'cq'; state.qso = null; }
+    $('#transcript').innerHTML = '';
+    renderBanner();
+    renderParseBar();
+    toast('Transcript cleared (mockup only — the real app never deletes lines)');
+  }
+
+  // ------------------------------------------------------------------ keyer simulation
+
+  function diag(dir, text) {
+    var log = $('#diagLog');
+    var row = document.createElement('div');
+    row.className = 'diag-line ' + (dir === '>' ? 'out' : dir === '<' ? 'in' : 'note');
+    if (dir === 'i') {
+      row.textContent = text;
+    } else {
+      row.innerHTML = '<time>' + nowHMS() + '</time><span class="arrow">' + dir + '</span><span>' + esc(text) + '</span>';
+    }
+    log.appendChild(row);
+    while (log.children.length > 400) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function setKeyer(next) {
+    keyer.state = next;
+    var el = $('#keyerState');
+    el.dataset.state = next;
+    var labels = { disconnected: 'Disconnected', connecting: 'Connecting', ready: 'Ready', sending: 'Sending', error: 'Error' };
+    $('#keyerValue').textContent = labels[next] || next;
+    el.title = next === 'ready' || next === 'sending'
+      ? 'Keyer ' + next + ' on ' + keyer.port + ' — click to disconnect'
+      : 'Keyer ' + next + ' — click to connect';
+    $('#keyerWpm').textContent = state.wpm + ' WPM';
+    renderBanner();
+  }
+
+  function connectKeyer() {
+    if (keyer.state === 'connecting' || keyer.state === 'ready' || keyer.state === 'sending') {
+      disconnectKeyer();
+      return;
+    }
+    if (!keyer.port) { toast('No port selected in Settings'); return; }
+    setKeyer('connecting');
+    diag('i', 'port open: ' + keyer.port + ' @ ' + keyer.baud + ' 8N1');
+    setTimeout(function () {
+      diag('<', 'READY 0.1.0');
+      diag('>', 'ID?');
+      diag('<', 'ID N7TD-KEYER 0.1.0 1');
+      diag('>', 'SPD ' + state.wpm);
+      diag('<', 'SPD ' + state.wpm);
+      diag('>', 'MODE ' + state.iambic);
+      diag('>', 'TONE ' + state.pitch);
+      diag('>', 'VOL ' + state.volume);
+      diag('>', 'SIDE ' + (state.sidetone ? 'on' : 'off'));
+      setKeyer('ready');
+      toast('Keyer ready — settings pushed to the device');
+    }, 750);
+  }
+
+  function disconnectKeyer() {
+    if (sending) stopSend(true);
+    setKeyer('disconnected');
+    diag('i', 'port closed');
+  }
+
+  function keyerReady() {
+    return keyer.state === 'ready' || keyer.state === 'sending';
+  }
+
+  function sendText(text, src) {
+    text = String(text).trim();
+    if (!text) return;
+    if (!keyerReady()) {
+      toast('Keyer is ' + keyer.state + ' — nothing was sent');
+      return;
+    }
+    sendQueue.push({ text: text, src: src });
+    pump();
+  }
+
+  // Shift+Enter is the only way typed text becomes TX: the line normally types
+  // what is heard, so direction is a per-line choice, not a mode.
+  function sendTyped() {
+    var text = ($('#input').value || '').trim();
+    if (!text) { toast('The line is empty — nothing to send'); return; }
+    if (!keyerReady()) { toast('Keyer is ' + keyer.state + ' — nothing was sent'); return; }
+    $('#input').value = '';
+    sendText(text, 'typed');
+    renderParseBar();
+  }
+
+  // ------------------------------------------------------------------ keying time
+  // Speed is the speed of the keyer, not a per-character delay: one unit is
+  // 1200/WPM ms (the PARIS standard), a dot is 1 unit, a dash 3, marks inside a
+  // character sit 1 unit apart, characters 3, words 7. Each character is inked
+  // when its last mark ends, so the reveal follows what the keyer is doing.
+  var MORSE = {
+    A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....',
+    I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.',
+    Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-',
+    Y: '-.--', Z: '--..',
+    0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-',
+    5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.',
+    '/': '-..-.', '?': '..--..', '.': '.-.-.-', ',': '--..--', '=': '-...-', '-': '-....-'
+  };
+
+  // Length of one character's marks, in units, including the 1-unit gaps
+  // between them. Anything not in the table gets an arbitrary 8-unit hiccup.
+  function charUnits(ch) {
+    var code = MORSE[ch];
+    if (!code) return 8;
+    var u = 0;
+    for (var i = 0; i < code.length; i++) u += code.charAt(i) === '-' ? 3 : 1;
+    return u + code.length - 1;
+  }
+
+  // when each character finishes keying, in ms from the start of the send
+  function keyingSchedule(text) {
+    var unit = 1200 / state.wpm;
+    var t = 0;
+    var plan = [];
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i).toUpperCase();
+      if (ch === ' ') {          // the 3 units after the last mark + 4 more = 7
+        t += 4 * unit;
+        plan.push({ at: t });
+        continue;
+      }
+      t += charUnits(ch) * unit;
+      plan.push({ at: t });
+      t += 3 * unit;             // character gap
+    }
+    return plan;
+  }
+
+  function pump() {
+    if (sending || !sendQueue.length) return;
+    var job = sendQueue.shift();
+    // The whole line is posted the moment it is queued, grey. Each character
+    // turns black when the Keyer says it was actually keyed, so the transcript
+    // shows the send happening instead of growing text after the fact.
+    var line = addLine({ dir: 'tx', src: job.src, text: '', queued: job.text });
+    sending = { job: job, line: line, i: 0, plan: keyingSchedule(job.text), timer: null, started: Date.now() };
+    setKeyer('sending');
+    diag('>', 'SEND ' + job.text);
+    advanceSend();
+  }
+
+  function advanceSend() {
+    if (!sending) return;
+    var now = Date.now() - sending.started;
+    while (sending && sending.i < sending.plan.length && sending.plan[sending.i].at <= now) {
+      var ch = sending.job.text.charAt(sending.i);
+      sending.i += 1;
+      sending.line.text += ch;
+      paintLine(sending.line);
+      // seq is the 1-based token index the protocol puts on every TX event
+      diag('<', 'TX ' + sending.i + ' ' + (ch === ' ' ? 'SPACE' : ch.toUpperCase()) + ' ' + (sending.job.src === 'paddle' ? 'PADDLE' : 'APP'));
+    }
+    if (!sending) return;
+    if (sending.i >= sending.plan.length) { finishSend(); return; }
+    var wait = Math.max(8, sending.plan[sending.i].at - (Date.now() - sending.started));
+    sending.timer = setTimeout(advanceSend, wait);
+  }
+
+  function finishSend() {
+    if (!sending) return;
+    clearTimeout(sending.timer);
+    diag('<', 'DONE');
+    sending = null;
+    setKeyer('ready');
+    $('#keyerWpm').textContent = state.wpm + ' WPM';
+    renderParseBar();      // what was just keyed can carry the RST sent
+    pump();
+  }
+
+  function stopSend(silent) {
+    if (!sending) {
+      if (!silent) toast('Nothing is being sent');
+      if (sendQueue.length) { sendQueue = []; toast('Send buffer cleared'); }
+      return;
+    }
+    var left = (sending.line.queued || '').length - sending.line.text.length;
+    clearTimeout(sending.timer);
+    sending = null;
+    sendQueue = [];
+    diag('>', 'STOP');
+    diag('<', 'ABORT STOP');
+    setKeyer('ready');
+    if (left > 0) sysLine('Send stopped — ' + left + ' character' + (left === 1 ? '' : 's') + ' never keyed, still grey');
+    renderParseBar();
+    if (!silent) toast('Send stopped');
+  }
+
+  function paddleChar() {
+    if (!keyerReady()) {
+      toast('Keyer is ' + keyer.state + ' — the app cannot see the paddle');
+      return;
+    }
+    var pool = 'KMRSEATU';
+    var ch = pool[Math.floor(Math.random() * pool.length)];
+    if (sending) {
+      clearTimeout(sending.timer);
+      sending = null;
+      sendQueue = [];
+      diag('<', 'ABORT PADDLE');
+      setKeyer('ready');
+      sysLine('Paddle taken over — app send aborted, buffer dropped');
+    }
+    var last = state.lines[state.lines.length - 1];
+    if (last && last.dir === 'tx' && last.src === 'paddle' && (Date.now() - last._t) < 4000) {
+      last.text += ch;
+      paintLine(last);
+    } else {
+      var line = addLine({ dir: 'tx', src: 'paddle', text: ch });
+      line._t = Date.now();
+      last = line;
+    }
+    last._t = Date.now();
+    diag('<', 'TX 0 ' + ch + ' PADDLE');
+  }
+
+  // ------------------------------------------------------------------ macros
+
+  function resolveMacro(text) {
+    var d = state.qso ? deriveFromLines(state.qso.startIdx) : {};
+    var typed = parseText($('#input').value || '');
+    var call = (state.qso && state.qso.call) || d.call || typed.call || '';
+    var rst = d.rstSent || typed.rst || '599';
+    return text
+      .replace(/<mycall>/g, state.myCall || 'N7TD')
+      .replace(/<call>/g, call || '?')
+      .replace(/<ref>/g, state.myRef || '')
+      .replace(/<rst>/g, rst)
+      .replace(/<freq>/g, (state.freqKhz / 1000).toFixed(3))
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function sendMacro(i) {
+    var text = state.macroSets[state.activity][i];
+    if (!text) return;
+    sendText(resolveMacro(text), 'macro');
+  }
+
+  function renderMacros() {
+    var wrap = $('#macros');
+    wrap.innerHTML = '';
+    state.macroSets[state.activity].forEach(function (text, i) {
+      var b = document.createElement('button');
+      b.className = 'macro';
+      b.type = 'button';
+      b.title = text + '  ·  Ctrl+' + (i + 1) + ' or F' + (i + 1);
+      b.innerHTML = '<span class="k">Ctrl ' + (i + 1) + '</span><span class="label">' + esc(MACRO_LABELS[i]) + '</span>';
+      b.addEventListener('click', function () { sendMacro(i); });
+      wrap.appendChild(b);
+    });
+  }
+
+  // ------------------------------------------------------------------ banner / station
+
+  function renderBanner() {
+    var inQso = state.mode === 'qso';
+    $('#modeName').textContent = inQso ? 'QSO' : 'CQ';
+    var sub = inQso
+      ? (state.qso && state.qso.call ? 'with ' + state.qso.call : 'active')
+      : 'not in a QSO';
+    if (sending) sub += ' · sending';
+    $('#modeSub').textContent = sub;
+
+    $('#actLabel').textContent = inQso ? 'logs the QSO' : 'opens a QSO';
+    $('#btnAct').innerHTML = (inQso ? 'Log QSO' : 'Start QSO') + ' <kbd>Ctrl ↵</kbd>';
+    $('#input').placeholder = inQso
+      ? 'Type what you hear — Enter adds a line, Ctrl+Shift+Enter a note, Ctrl+Enter logs the QSO'
+      : 'Type call + your report (559) — Ctrl+Enter opens the QSO';
+  }
+
+  // The entry box is always capitals. The app is a log, not prose: a call or ref
+  // typed in lower case would be stored that way and read back wrong, and
+  // upper case is what the parsers and the export expect. The value is rewritten
+  // rather than only styled, so the transcript gets what the parser saw.
+  function shout() {
+    var input = $('#input');
+    var before = input.value;
+    var caret = input.selectionStart;
+    var up = before.toUpperCase();
+    if (up === before) return;
+    input.value = up;
+    if (caret != null && up.length === before.length) {
+      try { input.setSelectionRange(caret, caret); } catch (err) { /* ignore */ }
+    }
+  }
+
+  // The pill shows what Enter would write: RX normally, TX while Shift is held,
+  // NT while Ctrl+Shift are held. The kind of line is visible before it is
+  // committed.
+  function setComposerDir(kind) {
+    var cd = $('#composerDir');
+    cd.textContent = kind === 'tx' ? 'TX' : kind === 'nt' ? 'NT' : 'RX';
+    cd.classList.toggle('is-tx', kind === 'tx');
+    cd.classList.toggle('is-nt', kind === 'nt');
+  }
+
+  // Held-modifier state, tracked because the pill has three states and the
+  // browser reports them on separate key events.
+  var mods = { shift: false, ctrl: false };
+
+  function refreshPill() {
+    setComposerDir(mods.ctrl && mods.shift ? 'nt' : mods.shift ? 'tx' : 'rx');
+  }
+
+  function renderStation() {
+    $('#stCall').textContent = state.myCall || '—';
+    $('#stRef').textContent = state.myRef || '—';
+    $('#stBand').textContent = state.band;
+    $('#stFreq').textContent = (state.freqKhz / 1000).toFixed(3);
+    $('#keyerWpm').textContent = state.wpm + ' WPM';
+    $('#logActivity').textContent = state.activity;
+    $('#logRef').textContent = state.myRef || '—';
+  }
+
+  function setPb(id, value, note) {
+    var field = $('#' + id).parentNode;
+    $('#' + id).textContent = value || '—';
+    $('#' + id + 'Src').textContent = note || '';
+    field.dataset.empty = value ? '0' : '1';
+  }
+
+  function srcNote(l, fallback) {
+    if (!l) return fallback;
+    return l.opensQso ? 'the opening line' : describeLine(l);
+  }
+
+  // The bar is read-only by construction: it is a view of the transcript, not a
+  // form. Before a QSO opens it previews what Ctrl+Enter would parse.
+  function renderParseBar() {
+    var bar = $('#parsebar');
+    var open = state.mode === 'qso' && state.qso;
+    var typedNow = ($('#input').value || '').trim();
+    var d;
+    var title;
+    var hint;
+
+    if (open) {
+      d = deriveFromLines(state.qso.startIdx);
+      state.qso.call = d.call || state.qso.call;
+      title = 'QSO ' + (d.call || '—');
+      hint = 'Parsed from the transcript — nothing to fill in. Ctrl+Enter logs it.';
+      bar.dataset.mode = 'qso';
+      setPb('pbCall', d.call, srcNote(d.src.call, 'not heard'));
+      setPb('pbRstSent', d.rstSent || '599', srcNote(d.src.rstSent, 'default'));
+      setPb('pbRstRcvd', d.rstRcvd, srcNote(d.src.rstRcvd, 'not heard — will warn'));
+      setPb('pbTheirRef', d.theirRef, srcNote(d.src.theirRef, 'none'));
+      $('#pbTheirRef').parentNode.dataset.warn = d.theirRef && !refValid(d.theirRef) ? '1' : '0';
+      $('#pbRstRcvd').parentNode.dataset.warn = d.rstRcvd ? '0' : '1';
+    } else {
+      // Only what the operator has typed. Nothing is read out of the transcript
+      // behind their back: the call shown here is the call the QSO will open on.
+      var p = parseText(typedNow);
+      title = 'Next QSO';
+      hint = !typedNow
+        ? 'Type the call and your report to them, then Ctrl+Enter'
+        : !p.call
+          ? 'No callsign in that yet — Ctrl+Enter needs a call to open a QSO'
+          : 'Ctrl+Enter opens the QSO with ' + p.call + (p.rst ? ' · ' + p.rst + ' is your report to them' : '');
+      // Nothing is filled in ahead of the operator: a cell stays empty until a
+      // value is actually in the transcript, with no guessed default and no note
+      // explaining a value that is not there yet.
+      bar.dataset.mode = 'preview';
+      setPb('pbCall', p.call, p.call ? 'typed now' : '');
+      setPb('pbRstSent', p.rst, p.rst ? 'your report' : '');
+      setPb('pbRstRcvd', null, '');
+      setPb('pbTheirRef', p.ref, p.ref ? 'typed now' : '');
+      $('#pbTheirRef').parentNode.dataset.warn = '0';
+      $('#pbRstRcvd').parentNode.dataset.warn = '0';
+    }
+
+    $('#pbTitle').textContent = title;
+    $('#pbHint').textContent = hint;
+  }
+
+  // ------------------------------------------------------------------ QSO flow
+
+  // Enter while a QSO is open only adds a line; Ctrl+Enter is the one gesture
+  // that opens or closes a QSO. Nothing is inferred from the text.
+  function commitRx() {
+    var input = $('#input');
+    var text = (input.value || '').trim().toUpperCase();
+    if (!text) return null;
+    input.value = '';
+    mods.shift = false;
+    mods.ctrl = false;
+    refreshPill();
+    var line = addLine({ dir: 'rx', src: 'typed', text: text, qsoId: state.qso ? state.qso.id : null });
+    renderParseBar();
+    return line;
+  }
+
+  // Ctrl+Shift+Enter keeps what is neither copy nor something I sent: a ref
+  // heard from a spot, where the other operator says he is, a name, anything
+  // worth keeping. A note is parsed exactly like an RX line, so its ref or
+  // report reaches the QSO record without the operator retyping it into a field.
+  function commitNote() {
+    var input = $('#input');
+    var text = (input.value || '').trim().toUpperCase();
+    if (!text) { toast('Type the note, then Ctrl+Shift+Enter'); return null; }
+    input.value = '';
+    mods.shift = false;
+    mods.ctrl = false;
+    refreshPill();
+    var line = addLine({ dir: 'nt', src: 'typed', text: text, qsoId: state.qso ? state.qso.id : null });
+    renderParseBar();
+    return line;
+  }
+
+  // Whichever line ends up opening the QSO carries my report, however it got
+  // into the transcript (Ctrl+Enter straight away, or Enter then Ctrl+Enter).
+  function markOpener(line) {
+    if (!line || line.opensQso) return;
+    line.opensQso = true;
+    var li = $('.line[data-id="' + line.id + '"]');
+    if (!li) return;
+    li.classList.add('open');
+    var gut = $('.gut', li);
+    if (gut) gut.textContent = 'QSO';
+  }
+
+  function act() {
+    var typed = ($('#input').value || '').trim();
+    if (state.mode === 'qso') { if (typed) commitRx(); logQso(); return; }
+
+    // A QSO opens from a line the operator typed, never from whatever happens
+    // to be in the transcript.
+    if (!typed) { toast('Type the call, then Ctrl+Enter — a QSO opens from the line you type'); return; }
+    var line = commitRx();
+    var parsed = parseText(line.text);
+    if (!parsed.call) { toast('No callsign in that line — type the call, then Ctrl+Enter'); return; }
+    startQso(parsed.call, line);
+  }
+
+  function startQso(call, line) {
+    var idx = line ? Math.max(0, state.lines.indexOf(line)) : state.lines.length;
+    state.qso = { id: id('q'), startIdx: idx, call: call };
+    state.mode = 'qso';
+    if (line && !line.qsoId) line.qsoId = state.qso.id;
+    markOpener(line);
+    sysLine('QSO ' + call + ' opened · Ctrl+Enter logs it · Esc stops sending');
+    renderBanner();
+    renderParseBar();
+    var d = deriveFromLines(state.qso.startIdx);
+    toast('QSO with ' + call + (d.rstSent ? ' · ' + d.rstSent + ' sent' : '') + ' — Ctrl+Enter logs it');
+    $('#input').focus();
+  }
+
+  // ------------------------------------------------------------------ accounts & sync (simulated)
+
+  function ago(ts) {
+    if (!ts) return 'never';
+    var s = Math.round((Date.now() - ts) / 1000);
+    if (s < 45) return 'just now';
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + 'm';
+    if (s < 86400) return Math.round(s / 3600) + 'h';
+    return Math.round(s / 86400) + 'd';
+  }
+
+  function syncText() {
+    if (!sync.signedIn) return 'Sign in';
+    if (navigator.onLine === false) return 'Offline · ' + sync.queue + ' waiting';
+    if (sync.phase === 'busy') return 'Syncing ' + sync.queue;
+    if (sync.phase === 'warn') return 'Sign in again';
+    return 'Synced ' + ago(sync.lastAt);
+  }
+
+  function renderSync() {
+    var el = $('#syncState');
+    if (!el) return;
+    var phase = sync.signedIn ? (navigator.onLine === false ? 'off' : sync.phase) : 'out';
+    var text = syncText();
+    el.dataset.state = phase;
+    $('#syncValue').textContent = text;
+    el.title = sync.signedIn
+      ? 'Sync ' + sync.email + ' — ' + text + ' (click to sync now)'
+      : 'No account — the log stays on this device (click to open Settings)';
+
+    $('#acctOut').hidden = sync.signedIn;
+    $('#acctIn').hidden = !sync.signedIn;
+    if (sync.signedIn) {
+      $('#acctWho').textContent = sync.email || '—';
+      $('#acctStatus').textContent = text;
+      $('#acctLast').textContent = sync.lastAt ? new Date(sync.lastAt).toISOString().slice(11, 19) + ' UTC' : 'never';
+      $('#acctQueue').textContent = String(sync.queue);
+    }
+    var meta = $('#syncMeta');
+    if (meta) {
+      meta.textContent = sync.signedIn
+        ? 'Sync — ' + sync.email + ' · ' + text + ' · device ' + SYNC_DEVICE + ' · clock offset +0.4 s'
+        : 'Sync — no account. The log is complete without one; export is still the primary backup.';
+    }
+  }
+
+  // A local write does not wait for a server: it queues and the sync runs later.
+  function syncPending(what) {
+    if (!sync.signedIn) return;
+    sync.queue += 1;
+    if (what) diag('i', 'sync queued ' + what);
+    renderSync();
+    scheduleSync(1200);
+  }
+
+  function scheduleSync(delay) {
+    if (sync.timer || !sync.signedIn) return;
+    renderSync();
+    if (navigator.onLine === false) return;
+    sync.timer = setTimeout(function () {
+      sync.timer = null;
+      runSync();
+    }, delay || 1200);
+  }
+
+  function runSync() {
+    if (!sync.signedIn || sync.syncing) return;
+    if (navigator.onLine === false) { renderSync(); return; }
+    var n = Math.max(1, sync.queue);
+    sync.syncing = true;
+    sync.phase = 'busy';
+    sync.queue = n;
+    renderSync();
+    diag('>', 'sync push ' + n + ' record' + (n === 1 ? '' : 's') + ' (' + SYNC_DEVICE + ')');
+    setTimeout(function () {
+      sync.syncing = false;
+      sync.queue = 0;
+      sync.lastAt = Date.now();
+      sync.phase = 'ok';
+      diag('<', 'sync ok · ' + n + ' record' + (n === 1 ? '' : 's') + ' · server_seq ' + (1200 + n));
+      renderSync();
+    }, 900);
+  }
+
+  function syncNow() {
+    if (!sync.signedIn) { showScreen('settings'); return; }
+    runSync();
+  }
+
+  function accountError(msg) {
+    $('#acctNote').textContent = msg;
+    toast(msg);
+  }
+
+  function accountEmail() {
+    return ($('#acctEmail').value || '').trim().toLowerCase();
+  }
+
+  function queueEverything() {
+    sync.queue = state.lines.filter(function (l) { return l.dir !== 'sys'; }).length + state.qsos.length;
+  }
+
+  function createAccount() {
+    var email = accountEmail();
+    var pass = $('#acctPass').value || '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { accountError('That is not an email address'); return; }
+    if (pass.length < 8) { accountError('The password needs 8 characters'); return; }
+    $('#acctNote').textContent = 'Verification email sent to ' + email + ' — the log stays on this device until it is confirmed.';
+    diag('>', 'auth sign-up ' + email);
+    setTimeout(function () {
+      sync.email = email;
+      sync.signedIn = true;
+      sync.phase = 'ok';
+      sync.lastAt = null;
+      queueEverything();
+      renderSync();
+      diag('<', 'auth verified ' + email);
+      toast('Address verified — first upload started');
+      scheduleSync(400);
+    }, 1600);
+  }
+
+  function signInAccount() {
+    var email = accountEmail();
+    var pass = $('#acctPass').value || '';
+    if (!email) { accountError('An email address is needed'); return; }
+    if (!pass) { accountError('The password is needed'); return; }
+    sync.email = email;
+    sync.signedIn = true;
+    sync.phase = 'ok';
+    sync.lastAt = null;
+    queueEverything();
+    renderSync();
+    diag('>', 'auth sign-in ' + email);
+    toast('Signed in — ' + sync.queue + ' records queued, the log on this device is kept');
+    scheduleSync(400);
+  }
+
+  function signOutAccount() {
+    if (sync.timer) { clearTimeout(sync.timer); sync.timer = null; }
+    sync.signedIn = false;
+    sync.email = null;
+    sync.phase = 'out';
+    sync.queue = 0;
+    renderSync();
+    diag('i', 'auth signed out · local log kept');
+    toast('Signed out — the log stays on this device');
+  }
+
+  function deleteAccount() {
+    var now = Date.now();
+    if (now - sync.pendingDelete > 4000) {
+      sync.pendingDelete = now;
+      $('#btnDeleteAcct').textContent = 'Click again to delete';
+      toast('Click again to delete the server copy — the local log is kept');
+      setTimeout(function () { $('#btnDeleteAcct').textContent = 'Delete account'; }, 4200);
+      return;
+    }
+    sync.pendingDelete = 0;
+    $('#btnDeleteAcct').textContent = 'Delete account';
+    diag('>', 'account delete ' + (sync.email || ''));
+    if (sync.timer) { clearTimeout(sync.timer); sync.timer = null; }
+    sync.signedIn = false;
+    sync.email = null;
+    sync.phase = 'out';
+    sync.queue = 0;
+    renderSync();
+    toast('Account deleted on the server — the local log is untouched');
+  }
+
+  function logQso() {
+    if (!state.qso) return;
+    var d = deriveFromLines(state.qso.startIdx);
+    if (!d.call) {
+      toast('No callsign in this QSO — correct it in the Log');
+      return;
+    }
+
+    var first = state.lines[state.qso.startIdx];
+    var rec = {
+      id: state.qso.id,
+      dateUtc: (first ? first.ts : nowISO()).slice(0, 10),
+      timeOnUtc: (first ? hms(first.ts) : nowHMS()).replace(/:/g, ''),
+      timeOffUtc: nowHMS().replace(/:/g, ''),
+      mode: 'CW',
+      activity: state.activity,
+      myCall: state.myCall,
+      myRef: state.myRef,
+      call: d.call,
+      rstSent: d.rstSent || '599',
+      rstRcvd: d.rstRcvd || null,
+      theirRef: d.theirRef || null,
+      band: state.band,
+      freqKhz: state.freqKhz,
+      name: null,
+      qth: null,
+      comment: null,
+      createdAt: first ? first.ts : nowISO(),
+      updatedAt: nowISO()
+    };
+
+    var linked = 0;
+    state.lines.slice(state.qso.startIdx || 0).forEach(function (l) {
+      if (l.dir === 'sys') return;
+      if (!l.qsoId) l.qsoId = rec.id;
+      linked += 1;
+    });
+    state.qsos.unshift(rec);
+    syncPending('qso');
+
+    state.mode = 'cq';
+    state.qso = null;
+    sysLine('Logged ' + rec.call + ' · ' + linked + ' lines' + (rec.rstRcvd ? '' : ' · no RST heard'));
+    toast('Logged ' + rec.call + (rec.rstRcvd ? '' : ' — no RST heard') + ' · ' + linked + ' lines');
+
+    renderBanner();
+    renderParseBar();
+    renderLog();
+    renderExportState();
+    scrollToLatest();
+    $('#input').focus();
+  }
+
+  // ------------------------------------------------------------------ log screen
+
+  function renderLog() {
+    var body = $('#qsoBody');
+    body.innerHTML = '';
+    var q = ($('#logSearch').value || '').trim().toUpperCase();
+    var rows = state.qsos.filter(function (r) {
+      if (!q) return true;
+      return [r.call, r.theirRef, r.dateUtc].join(' ').toUpperCase().indexOf(q) >= 0;
+    });
+
+    rows.forEach(function (r) {
+      if (state.logEditId === r.id) { body.appendChild(editRow(r)); return; }
+      var tr = document.createElement('tr');
+
+      var tdTime = document.createElement('td');
+      tdTime.className = 'mono';
+      tdTime.textContent = (r.timeOnUtc || '').replace(/(\d{2})(\d{2})(\d{2})/, '$1:$2:$3');
+
+      var tdCall = document.createElement('td');
+      tdCall.className = 'call';
+      tdCall.textContent = r.call;
+
+      var tdBand = document.createElement('td');
+      tdBand.textContent = r.band || '—';
+
+      var tdFreq = document.createElement('td');
+      tdFreq.className = 'mono';
+      tdFreq.textContent = r.freqKhz ? (r.freqKhz / 1000).toFixed(3) : '—';
+
+      var tdRst = document.createElement('td');
+      tdRst.className = 'mono';
+      tdRst.textContent = (r.rstSent || '—') + ' / ' + (r.rstRcvd || '—');
+      if (!r.rstRcvd) {
+        tdRst.style.color = 'var(--warn)';
+        tdRst.title = 'No RST received — Edit the row if it was copied';
+      }
+
+      var tdRef = document.createElement('td');
+      tdRef.className = 'mono';
+      tdRef.textContent = r.theirRef || '—';
+      if (r.theirRef && !PATTERNS[r.activity || state.activity].test(r.theirRef)) {
+        tdRef.style.color = 'var(--warn)';
+        tdRef.title = 'Does not match the ' + (r.activity || state.activity) + ' pattern';
+      }
+
+      var tdAct = document.createElement('td');
+      var edit = document.createElement('button');
+      edit.className = 'rowbtn';
+      edit.textContent = 'Edit';
+      edit.addEventListener('click', function () { editQso(r); });
+      var del = document.createElement('button');
+      del.className = 'rowbtn danger';
+      del.textContent = 'Delete';
+      del.style.marginLeft = '.25rem';
+      del.addEventListener('click', function () { deleteQso(r); });
+      tdAct.appendChild(edit);
+      tdAct.appendChild(del);
+
+      [tdTime, tdCall, tdBand, tdFreq, tdRst, tdRef, tdAct].forEach(function (td) { tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+
+    $('#logEmpty').hidden = rows.length > 0;
+    $('#logCount').textContent = state.qsos.length;
+    $('#logSession').textContent = state.activity + ' ' + (state.myRef || '—') + ' · ' + state.myCall +
+      ' · ' + state.band + ' · ' + (state.qsos.length ? String(state.qsos[state.qsos.length - 1].dateUtc) : new Date().toISOString().slice(0, 10));
+    $('#logStarted').textContent = state.qsos.length ? state.qsos[state.qsos.length - 1].timeOnUtc.replace(/(\d{2})(\d{2})(\d{2})/, '$1:$2') + ' UTC' : '—';
+  }
+
+  // Corrections happen after the QSO, in the Log. A QSO never reopens as a
+  // form on the Operate screen: that is how focus starts wandering mid-QSO.
+  function editQso(r) {
+    state.logEditId = r.id;
+    renderLog();
+    var el = $('.edit-row input');
+    if (el) { el.focus(); el.select(); }
+  }
+
+  function editRow(r) {
+    var tr = document.createElement('tr');
+    tr.className = 'edit-row';
+    var td = document.createElement('td');
+    td.colSpan = 7;
+
+    var form = document.createElement('form');
+    form.className = 'edit-form';
+    form.autocomplete = 'off';
+
+    var specs = [
+      ['call', 'Call', r.call || '', false],
+      ['rstSent', 'RST sent', r.rstSent || '', false],
+      ['rstRcvd', 'RST rcvd', r.rstRcvd || '', false],
+      ['theirRef', 'Their ref', r.theirRef || '', false],
+      ['comment', 'Comment', r.comment || '', true]
+    ];
+    var inputs = {};
+    specs.forEach(function (spec) {
+      var label = document.createElement('label');
+      label.className = 'field' + (spec[3] ? ' wide' : '');
+      var span = document.createElement('span');
+      span.textContent = spec[1];
+      var input = document.createElement('input');
+      input.value = spec[2];
+      input.spellcheck = false;
+      inputs[spec[0]] = input;
+      label.appendChild(span);
+      label.appendChild(input);
+      form.appendChild(label);
+    });
+
+    var save = document.createElement('button');
+    save.type = 'submit';
+    save.className = 'btn primary';
+    save.textContent = 'Save';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn ghost';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', function () { state.logEditId = null; renderLog(); });
+
+    var actions = document.createElement('div');
+    actions.className = 'edit-actions';
+    actions.appendChild(save);
+    actions.appendChild(cancel);
+    form.appendChild(actions);
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      saveEdit(r.id, {
+        call: inputs.call.value,
+        rstSent: inputs.rstSent.value,
+        rstRcvd: inputs.rstRcvd.value,
+        theirRef: inputs.theirRef.value,
+        comment: inputs.comment.value
+      });
+    });
+    form.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); state.logEditId = null; renderLog(); }
+    });
+
+    td.appendChild(form);
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function saveEdit(qsoId, vals) {
+    var rec = state.qsos.filter(function (x) { return x.id === qsoId; })[0];
+    if (!rec) return;
+    var call = (vals.call || '').trim().toUpperCase();
+    if (!call) { toast('A callsign is required to log a QSO'); return; }
+    rec.call = call;
+    rec.rstSent = normRst(vals.rstSent) || '599';
+    rec.rstRcvd = normRst(vals.rstRcvd) || null;
+    rec.theirRef = (vals.theirRef || '').trim().toUpperCase() || null;
+    rec.comment = (vals.comment || '').trim() || null;
+    rec.updatedAt = nowISO();
+    syncPending('qso edit');
+    state.logEditId = null;
+    renderLog();
+    renderExportState();
+    toast('Updated ' + rec.call);
+  }
+
+  function deleteQso(r) {
+    state.qsos = state.qsos.filter(function (x) { return x.id !== r.id; });
+    syncPending('qso delete');
+    if (state.logEditId === r.id) state.logEditId = null;
+    renderLog();
+    renderExportState();
+    toast('Deleted ' + r.call + ' (mockup — transcript lines are untouched)');
+  }
+
+  function renderExportState() {
+    var el = $('#exportState');
+    if (state.exportedAt) {
+      el.textContent = 'Last export ' + state.exportedAt + ' · the sidecar transcript is the backup.';
+      el.style.color = 'var(--rx)';
+    } else {
+      el.textContent = 'No export yet for this session. Export is one tap — do it before the phone leaves the park.';
+      el.style.color = 'var(--warn)';
+    }
+  }
+
+  // ------------------------------------------------------------------ export
+
+  function adifField(name, value) {
+    if (value === null || value === undefined || value === '') return null;
+    var v = String(value);
+    return '<' + name + ':' + v.length + '>' + v;
+  }
+
+  function buildAdif(qsos) {
+    var head = [
+      'N7TD Logger ADIF export',
+      adifField('ADIF_VER', '3.1.4'),
+      adifField('PROGRAMID', 'N7TDL'),
+      adifField('CREATED_TIMESTAMP', new Date().toISOString().slice(0, 10).replace(/-/g, '') + ' ' + nowHMS().replace(/:/g, '')),
+      '<EOH>',
+      ''
+    ].join('\n');
+
+    var body = qsos.map(function (q) {
+      var parts = [
+        adifField('CALL', q.call),
+        adifField('QSO_DATE', (q.dateUtc || '').replace(/-/g, '')),
+        adifField('TIME_ON', q.timeOnUtc),
+        adifField('QSO_DATE_OFF', (q.dateUtc || '').replace(/-/g, '')),
+        adifField('TIME_OFF', q.timeOffUtc || q.timeOnUtc),
+        adifField('MODE', 'CW'),
+        adifField('BAND', q.band ? String(q.band).toUpperCase() : null),
+        adifField('FREQ', q.freqKhz ? (q.freqKhz / 1000).toFixed(3) : null),
+        adifField('RST_SENT', q.rstSent),
+        adifField('RST_RCVD', q.rstRcvd),
+        adifField('STATION_CALLSIGN', q.myCall),
+        adifField('OPERATOR', q.myCall),
+        adifField('MY_SIG', q.activity),
+        adifField('MY_SIG_INFO', q.myRef),
+        adifField('SIG', q.theirRef ? q.activity : null),
+        adifField('SIG_INFO', q.theirRef),
+        adifField('NAME', q.name),
+        adifField('QTH', q.qth),
+        adifField('COMMENT', q.comment),
+        '<EOR>'
+      ];
+      return parts.filter(Boolean).join(' ');
+    }).join('\n\n');
+
+    return head + body + '\n';
+  }
+
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function fileBase() {
+    var ref = (state.myRef || 'log').replace(/\//g, '-');
+    return 'n7td-' + nowUTCStamp() + '-' + ref;
+  }
+
+  function lintRefs() {
+    var bad = [];
+    state.qsos.forEach(function (q) {
+      if (q.theirRef && !PATTERNS[q.activity || state.activity].test(q.theirRef)) {
+        bad.push(q.call + ' · ' + q.theirRef);
+      }
+    });
+    if (state.myRef && !PATTERNS[state.activity].test(state.myRef)) bad.push('my ref · ' + state.myRef);
+    return bad;
+  }
+
+  function exportAdif(force) {
+    if (!state.qsos.length) { toast('Nothing to export yet'); return; }
+    var bad = lintRefs();
+    if (bad.length && !force) {
+      $('#lintActivity').textContent = state.activity;
+      $('#lintList').innerHTML = bad.map(function (b) { return '<li><code>' + esc(b) + '</code></li>'; }).join('');
+      $('#lintBox').hidden = false;
+      toast('Ref check found ' + bad.length + ' issue(s) — export anyway?');
+      return;
+    }
+    $('#lintBox').hidden = true;
+    download(fileBase() + '.adif', buildAdif(state.qsos), 'text/plain;charset=utf-8');
+    state.exportedAt = nowHMS() + ' UTC';
+    renderExportState();
+    toast('ADIF exported — ' + state.qsos.length + ' QSOs');
+  }
+
+  function exportJson() {
+    var payload = {
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      session: {
+        id: 's1',
+        activity: state.activity,
+        myCall: state.myCall,
+        myRef: state.myRef,
+        band: state.band,
+        freqKhz: state.freqKhz,
+        startedAt: new Date().toISOString().slice(0, 10) + 'T20:40:00Z',
+        endedAt: null,
+        notes: null
+      },
+      qsos: state.qsos,
+      lines: state.lines
+    };
+    download(fileBase() + '.transcript.json', JSON.stringify(payload, null, 2), 'application/json');
+    state.exportedAt = nowHMS() + ' UTC';
+    renderExportState();
+    toast('Transcript sidecar exported');
+  }
+
+  // ------------------------------------------------------------------ settings
+
+  function renderMacroEditor() {
+    var wrap = $('#macroEditor');
+    wrap.innerHTML = '';
+    $('#macroActivity').textContent = state.activity;
+    state.macroSets[state.activity].forEach(function (text, i) {
+      var label = document.createElement('label');
+      label.innerHTML = '<span class="k">F' + (i + 1) + '</span>';
+      var input = document.createElement('input');
+      input.value = text;
+      input.spellcheck = false;
+      input.addEventListener('input', function () {
+        state.macroSets[state.activity][i] = input.value;
+        renderMacros();
+      });
+      label.appendChild(input);
+      wrap.appendChild(label);
+    });
+  }
+
+  function renderSettings() {
+    $('#sCall').value = state.myCall;
+    $('#sRef').value = state.myRef;
+    $('#sBand').value = state.band;
+    $('#sFreq').value = state.freqKhz;
+    $('#sActivity').value = state.activity;
+    $('#sPort').value = keyer.port;
+    $('#sWpm').value = state.wpm;
+    $('#sWpmVal').textContent = state.wpm + ' WPM';
+    $('#sPitch').value = state.pitch;
+    $('#sPitchVal').textContent = state.pitch + ' Hz';
+    $('#sVol').value = state.volume;
+    $('#sVolVal').textContent = state.volume + ' / 5';
+    $('#sSide').checked = state.sidetone;
+    $('#sModeA').classList.toggle('primary', state.iambic === 'A');
+    $('#sModeB').classList.toggle('primary', state.iambic === 'B');
+    $('#sRefNote').textContent = 'Format only: ' + (state.activity === 'POTA' ? 'K-1234, VE-5678' : 'W7A/PE-001');
+    renderMacroEditor();
+  }
+
+  function pushConfig(cmd) {
+    if (!keyerReady()) return;
+    diag('>', cmd);
+  }
+
+  function bindSettings() {
+    $('#sCall').addEventListener('input', function () {
+      state.myCall = this.value.toUpperCase().trim();
+      renderStation();
+    });
+    $('#sRef').addEventListener('input', function () {
+      state.myRef = this.value.toUpperCase().trim();
+      renderStation();
+      renderSettings();
+    });
+    $('#sBand').addEventListener('input', function () {
+      state.band = this.value.trim();
+      renderStation();
+    });
+    $('#sFreq').addEventListener('input', function () {
+      var n = parseInt(this.value, 10);
+      if (!isNaN(n)) { state.freqKhz = n; renderStation(); }
+    });
+    $('#sActivity').addEventListener('change', function () {
+      state.activity = this.value;
+      state.myRef = state.activity === 'POTA' ? 'K-1234' : 'W7A/PE-001';
+      renderStation();
+      renderMacros();
+      renderSettings();
+      renderParseBar();
+      renderLog();
+      toast('Activity set to ' + state.activity);
+    });
+    $('#sPort').addEventListener('change', function () {
+      keyer.port = this.value;
+      if (keyer.state !== 'disconnected') disconnectKeyer();
+      if (keyer.port) connectKeyer();
+    });
+    $('#sWpm').addEventListener('input', function () {
+      state.wpm = parseInt(this.value, 10);
+      $('#sWpmVal').textContent = state.wpm + ' WPM';
+      $('#keyerWpm').textContent = state.wpm + ' WPM';
+      pushConfig('SPD ' + state.wpm);
+    });
+    $('#sPitch').addEventListener('input', function () {
+      state.pitch = parseInt(this.value, 10);
+      $('#sPitchVal').textContent = state.pitch + ' Hz';
+      pushConfig('TONE ' + state.pitch);
+    });
+    $('#sVol').addEventListener('input', function () {
+      state.volume = parseInt(this.value, 10);
+      $('#sVolVal').textContent = state.volume + ' / 5';
+      pushConfig('VOL ' + state.volume);
+    });
+    $('#sSide').addEventListener('change', function () {
+      state.sidetone = this.checked;
+      pushConfig('SIDE ' + (state.sidetone ? 'on' : 'off'));
+    });
+    $('#sModeA').addEventListener('click', function () { state.iambic = 'A'; renderSettings(); pushConfig('MODE A'); });
+    $('#sModeB').addEventListener('click', function () { state.iambic = 'B'; renderSettings(); pushConfig('MODE B'); });
+  }
+
+  // ------------------------------------------------------------------ diagnostics
+
+  function bindDiag() {
+    $('#diagForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var raw = ($('#diagInput').value || '').trim();
+      if (!raw) return;
+      $('#diagInput').value = '';
+      var cmd = raw.replace(/^>\s*/, '');
+      diag('>', cmd);
+
+      var upper = cmd.toUpperCase();
+      if (upper === 'ID?') {
+        diag('<', 'ID N7TD-KEYER 0.1.0 1');
+      } else if (upper === 'PING') {
+        diag('<', 'PONG');
+      } else if (upper === 'CFG?') {
+        diag('<', 'CFG SPD ' + state.wpm + ' MODE ' + state.iambic + ' TONE ' + state.pitch + ' VOL ' + state.volume + ' SIDE ' + (state.sidetone ? 'on' : 'off'));
+      } else if (/^SPD\s+\d+$/.test(upper)) {
+        var w = parseInt(upper.split(/\s+/)[1], 10);
+        if (w < 5 || w > 50) { diag('<', 'ERR BAD_ARG speed 5-50'); }
+        else { state.wpm = w; renderSettings(); diag('<', 'SPD ' + w); }
+      } else if (upper === 'STOP') {
+        stopSend(true);
+        diag('<', 'ABORT STOP');
+      } else if (/^SEND\s+/.test(cmd)) {
+        if (!keyerReady()) { diag('<', 'ERR NO_SPACE not connected'); }
+        else { sendText(cmd.slice(5), 'typed'); }
+      } else {
+        diag('<', 'ERR UNKNOWN_CMD ' + cmd);
+      }
+    });
+
+    $('#btnConnect').addEventListener('click', connectKeyer);
+    $('#btnDiagClear').addEventListener('click', function () { $('#diagLog').innerHTML = ''; });
+  }
+
+  function renderDiagMeta() {
+    $('#diagMeta').textContent = 'port ' + (keyer.port || '—') + ' · 19200 baud · 8N1 · newline framed · state ' + keyer.state;
+    $('#btnConnect').textContent = (keyer.state === 'ready' || keyer.state === 'sending' || keyer.state === 'connecting')
+      ? 'Disconnect' : 'Connect';
+  }
+
+  // ------------------------------------------------------------------ screens
+
+  function showScreen(name) {
+    state.screen = name;
+    $$('.screen').forEach(function (s) { s.classList.toggle('is-on', s.id === 'screen-' + name); });
+    $$('.tab').forEach(function (t) { t.classList.toggle('is-on', t.dataset.screen === name); });
+    if (name === 'log') { renderLog(); renderExportState(); }
+    if (name === 'settings') renderSettings();
+    if (name === 'diag') { renderDiagMeta(); diag('i', 'monitor opened · 19200 8N1'); }
+    if (name === 'operate') { scrollToLatest(); $('#input').focus(); }
+  }
+
+  // ------------------------------------------------------------------ seed data
+
+  function seed() {
+    var q1 = { id: 'q1', call: 'VE7AB', dateUtc: new Date().toISOString().slice(0, 10), timeOnUtc: '210210', timeOffUtc: '210250',
+      mode: 'CW', activity: 'POTA', myCall: 'N7TD', myRef: 'K-1234', band: '20m', freqKhz: 14063,
+      rstSent: '599', rstRcvd: '599', theirRef: 'VE-1234', name: null, qth: null, comment: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    var q2 = { id: 'q2', call: 'W6ABC', dateUtc: new Date().toISOString().slice(0, 10), timeOnUtc: '210312', timeOffUtc: '210345',
+      mode: 'CW', activity: 'POTA', myCall: 'N7TD', myRef: 'K-1234', band: '20m', freqKhz: 14063,
+      rstSent: '599', rstRcvd: '579', theirRef: null, name: null, qth: null, comment: null,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+
+    state.qsos = [q2, q1];
+
+    var rows = [
+      ['21:02:10', 'rx', 'typed', 'N7TD DE VE7AB VE7AB K', 'q1'],
+      ['21:02:18', 'tx', 'macro', 'VE7AB 599 599 BK', 'q1'],
+      ['21:02:34', 'rx', 'typed', 'R 599 TU', 'q1'],
+      ['21:02:41', 'tx', 'macro', 'TU 73 DE N7TD QRZ', 'q1'],
+      ['21:02:55', 'tx', 'macro', 'CQ POTA CQ POTA DE N7TD N7TD K', null],
+      ['21:03:12', 'rx', 'typed', 'N7TD DE W6ABC W6ABC K', 'q2'],
+      ['21:03:20', 'tx', 'macro', 'W6ABC 599 599 BK', 'q2'],
+      ['21:03:35', 'rx', 'typed', 'R 579 TU 73', 'q2'],
+      ['21:03:41', 'tx', 'keyed', 'TU 73 DE N7TD QRZ', 'q2'],
+      ['21:04:02', 'tx', 'macro', 'CQ POTA CQ POTA DE N7TD N7TD K', null],
+      ['21:04:18', 'tx', 'paddle', 'K', null],
+      ['21:04:26', 'rx', 'typed', 'N7TD DE KE5ABC K', null]
+    ];
+
+    var today = new Date().toISOString().slice(0, 10);
+    rows.forEach(function (r) {
+      addLine({ ts: today + 'T' + r[0] + '.000Z', dir: r[1], src: r[2], text: r[3], qsoId: r[4] });
+    });
+
+    state.seq = 100;
+  }
+
+  // ------------------------------------------------------------------ wiring
+
+  function bind() {
+    $('#tabs').addEventListener('click', function (e) {
+      var b = e.target.closest('.tab');
+      if (b) showScreen(b.dataset.screen);
+    });
+
+    $('#keyerState').addEventListener('click', connectKeyer);
+
+    $('#transcript').addEventListener('scroll', function () {
+      var t = $('#transcript');
+      var atBottom = (t.scrollHeight - t.scrollTop - t.clientHeight) < 24;
+      state.follow = atBottom;
+      $('#jump').hidden = atBottom;
+    });
+
+    $('#jump').addEventListener('click', scrollToLatest);
+
+    $('#composer').addEventListener('submit', function (e) {
+      e.preventDefault();
+      commitRx();
+      $('#input').focus();
+    });
+
+    $('#input').addEventListener('input', function () {
+      shout();
+      renderParseBar();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      var mod = e.ctrlKey || e.metaKey;
+
+      // The pill follows the modifier state, not the line's text.
+      if (e.key === 'Shift') { mods.shift = true; refreshPill(); return; }
+      if (e.key === 'Control' || e.key === 'Meta') { mods.ctrl = true; refreshPill(); return; }
+
+      var digit = /^Digit[1-8]$/.test(e.code || '') ? Number(e.code.slice(5)) : 0;
+
+      // Notes are a line like any other, so they work in CQ mode and mid-QSO.
+      // This has to come before the act branch: it is Ctrl+Enter plus Shift.
+      if (mod && e.shiftKey && e.key === 'Enter') { e.preventDefault(); commitNote(); return; }
+
+      // Screens are reachable from anywhere, so the mouse is never required.
+      if (e.altKey && !mod && digit && digit <= 4) {
+        e.preventDefault();
+        showScreen(['operate', 'log', 'settings', 'diag'][digit - 1]);
+        return;
+      }
+      if (e.altKey && !mod) {
+        var k = String(e.key || '').toLowerCase();
+        if (k === 'p') { e.preventDefault(); paddleChar(); return; }
+        if (k === 'k') { e.preventDefault(); connectKeyer(); return; }
+        return;
+      }
+
+      if (state.screen !== 'operate') {
+        if (e.key === 'Escape' && state.logEditId) { state.logEditId = null; renderLog(); }
+        return;
+      }
+
+      if (mod && e.key === 'Enter') { e.preventDefault(); act(); return; }
+      if (e.shiftKey && e.key === 'Enter') { e.preventDefault(); sendTyped(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); commitRx(); return; }
+      if (mod && digit) { e.preventDefault(); sendMacro(digit - 1); return; }
+      if (/^F[1-8]$/.test(e.key)) { e.preventDefault(); sendMacro(Number(e.key.slice(1)) - 1); return; }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (sending || sendQueue.length) { stopSend(false); return; }
+        if ($('#input').value) { $('#input').value = ''; renderParseBar(); return; }
+        toast('Nothing to stop');
+        return;
+      }
+    });
+
+    document.addEventListener('keyup', function (e) {
+      if (e.key === 'Shift') mods.shift = false;
+      if (e.key === 'Control' || e.key === 'Meta') mods.ctrl = false;
+      refreshPill();
+    });
+
+    // A modifier released while the window is not focused never sends keyup, so
+    // the pill would stay on TX or NT.
+    window.addEventListener('blur', function () {
+      mods.shift = false;
+      mods.ctrl = false;
+      refreshPill();
+    });
+
+    $('#btnAct').addEventListener('click', act);
+    $('#btnStop').addEventListener('click', function () { stopSend(false); });
+    $('#btnClear').addEventListener('click', clearTranscript);
+
+    $('#logSearch').addEventListener('input', renderLog);
+    $('#btnExportAdif').addEventListener('click', function () { exportAdif(false); });
+    $('#btnExportAnyway').addEventListener('click', function () { exportAdif(true); });
+    $('#btnExportJson').addEventListener('click', exportJson);
+
+    bindSettings();
+    bindDiag();
+    bindSync();
+  }
+
+  function bindSync() {
+    $('#syncState').addEventListener('click', function () {
+      if (sync.signedIn) { syncNow(); return; }
+      showScreen('settings');
+      $('#acctEmail').focus();
+    });
+    $('#btnCreateAcct').addEventListener('click', createAccount);
+    $('#btnSignIn').addEventListener('click', signInAccount);
+    $('#btnSignOut').addEventListener('click', signOutAccount);
+    $('#btnDeleteAcct').addEventListener('click', deleteAccount);
+    $('#btnSyncNow').addEventListener('click', syncNow);
+
+    $('#sSyncText').addEventListener('change', function () {
+      diag('>', 'sync transcript ' + (this.checked ? 'on' : 'off'));
+      toast(this.checked ? 'Transcript text will sync' : 'Only QSOs and settings will sync');
+      if (this.checked) scheduleSync(600);
+    });
+    $('#sSyncCell').addEventListener('change', function () {
+      diag('>', 'sync cellular ' + (this.checked ? 'on' : 'off'));
+    });
+    $('#sServer').addEventListener('change', function () {
+      diag('i', 'server ' + this.value);
+    });
+
+    window.addEventListener('online', function () { renderSync(); scheduleSync(300); });
+    window.addEventListener('offline', function () { renderSync(); });
+
+    // Status text ages ("Synced 2m") without a sync happening.
+    setInterval(renderSync, 20000);
+  }
+
+  function boot() {
+    seed();
+    bind();
+    renderBanner();
+    renderStation();
+    renderMacros();
+    renderParseBar();
+    renderLog();
+    renderExportState();
+    renderDiagMeta();
+    renderSync();
+    setKeyer('ready');
+    showScreen('operate');
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
