@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N7TD Logger — prototype</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <b>N7TD</b><span class="brand-name">Logger</span><span class="tag">prototype</span>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Screens">
+      <button type="button" class="tab" data-screen="operate">Operate <kbd>Alt&nbsp;1</kbd></button>
+      <button type="button" class="tab" data-screen="sessions">Sessions <kbd>Alt&nbsp;2</kbd></button>
+      <button type="button" class="tab" data-screen="log">Log <kbd>Alt&nbsp;3</kbd></button>
+      <button type="button" class="tab" data-screen="settings">Settings <kbd>Alt&nbsp;4</kbd></button>
+      <button type="button" class="tab" data-screen="diagnostics">Diagnostics <kbd>Alt&nbsp;5</kbd></button>
+    </nav>
+  </header>
+
+  <main id="main">
+
+    <div class="boot" id="bootStatus">Loading local log…</div>
+
+    <!-- ============================ OPERATE ============================ -->
+    <section class="screen" id="screen-operate" data-screen="operate" aria-label="Operate">
+      <div class="gate" id="operateGate" hidden>
+        <div class="gate-mark" aria-hidden="true">CQ</div>
+        <h2>No session</h2>
+        <p>Enter a session first — start or open one on Sessions.</p>
+        <button type="button" class="btn primary" data-go="sessions">Open Sessions</button>
+      </div>
+
+      <div class="operate" id="operateBody" hidden>
+        <div class="banner">
+          <div class="banner-left">
+            <span class="mode" id="modeName">CQ</span>
+            <span class="mode-sub" id="modeSub">not in a QSO</span>
+          </div>
+          <span class="kb-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> <span id="actLabel">opens a QSO</span></span>
+        </div>
+
+        <div class="station" id="stationStrip"></div>
+
+        <div class="transcript-wrap" id="transcriptWrap">
+          <ol class="transcript" id="transcript" aria-label="Transcript" aria-live="polite"></ol>
+          <button type="button" class="jump" id="jumpLatest" hidden>Jump to latest</button>
+        </div>
+
+        <div class="qso-bar" id="qsoBar" hidden></div>
+
+        <div class="macros" id="macros" aria-label="Macros"></div>
+
+        <form class="composer" id="composer" autocomplete="off">
+          <span class="dir-pill" id="dirPill">RX</span>
+          <input id="input" name="line" placeholder="Type call + your report (559)…" aria-label="Operating input"
+                 spellcheck="false" autocorrect="off" autocapitalize="characters" autocomplete="off">
+          <button type="submit" class="btn" id="btnCommit">Enter</button>
+        </form>
+
+        <p class="hint">
+          <kbd>Ctrl</kbd>+<kbd>Enter</kbd> open/log ·
+          <kbd>Shift</kbd>+<kbd>Enter</kbd> send ·
+          <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> note ·
+          <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>8</kbd> macros ·
+          <kbd>Esc</kbd> stop/clear ·
+          <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>5</kbd> screens
+        </p>
+      </div>
+    </section>
+
+    <!-- ============================ SESSIONS =========================== -->
+    <section class="screen scroll" id="screen-sessions" data-screen="sessions" aria-label="Sessions">
+      <div class="screen-head">
+        <div>
+          <h1>Sessions</h1>
+          <p class="muted">One operating period at one location. Refs are chosen here and never edited — Operate and Log belong to the active session.</p>
+        </div>
+      </div>
+
+      <div id="activeSession"></div>
+
+      <form class="card" id="newSessionForm">
+        <div class="card-head">
+          <h2>New session</h2>
+          <span class="muted small">Starting one makes it active. The old session stays in the list.</span>
+        </div>
+        <div class="grid2">
+          <label class="field"><span>My call</span>
+            <input id="newMyCall" maxlength="12" spellcheck="false" autocomplete="off">
+          </label>
+          <div class="field"><span>Activities</span>
+            <div class="checks" id="newActivities">
+              <label><input type="checkbox" value="POTA"> POTA</label>
+              <label><input type="checkbox" value="SOTA"> SOTA</label>
+            </div>
+          </div>
+        </div>
+        <label class="field"><span>My refs <em class="muted">— one or more, comma or space separated</em></span>
+          <input id="newRefs" placeholder="K-1234, W7A/PE-001" spellcheck="false" autocomplete="off">
+        </label>
+        <p class="hint-line" id="newRefHint"></p>
+        <label class="field"><span>Notes <em class="muted">— optional</em></span>
+          <input id="newNotes" autocomplete="off">
+        </label>
+        <div class="nudge" id="exportNudge" hidden></div>
+        <div class="form-actions">
+          <button type="submit" class="btn primary" id="btnStartSession">Start session</button>
+        </div>
+      </form>
+
+      <div id="sessionList"></div>
+    </section>
+
+    <!-- ============================== LOG ============================== -->
+    <section class="screen scroll" id="screen-log" data-screen="log" aria-label="Log">
+      <div class="gate" id="logGate" hidden>
+        <div class="gate-mark" aria-hidden="true">LOG</div>
+        <h2>No session</h2>
+        <p>Enter a session first — start or open one on Sessions.</p>
+        <button type="button" class="btn primary" data-go="sessions">Open Sessions</button>
+      </div>
+
+      <div id="logBody">
+        <div class="screen-head">
+          <div>
+            <h1>Log</h1>
+            <p class="muted" id="logSession">—</p>
+          </div>
+          <div class="row">
+            <button type="button" class="btn" id="btnExportAdif">Export ADIF</button>
+            <button type="button" class="btn" id="btnExportJson">Export transcript</button>
+          </div>
+        </div>
+
+        <div class="card" id="logSummary"></div>
+
+        <div class="lint" id="lintBox" hidden></div>
+
+        <input class="search" id="logSearch" placeholder="Search call, ref, state, grid, or UTC date" spellcheck="false">
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>UTC</th><th>Call</th><th>Band</th><th>Freq</th><th>RST</th><th>Their ref</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="qsoBody"></tbody>
+          </table>
+        </div>
+        <p class="empty-note" id="logEmpty" hidden>No QSOs match. Every transcript line is still there — CQ chatter is never exported.</p>
+      </div>
+    </section>
+
+    <!-- ============================ SETTINGS =========================== -->
+    <section class="screen scroll" id="screen-settings" data-screen="settings" aria-label="Settings">
+      <div class="screen-head">
+        <div>
+          <h1>Settings</h1>
+          <p class="muted">Changes apply immediately — there is no Save button.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Account &amp; sync</h2><span class="badge">placeholder</span></div>
+        <p class="small muted">Optional. The log works without it. This prototype does not talk to a server — every control here is a placeholder.</p>
+        <div class="grid2">
+          <label class="field"><span>Email</span><input id="acctEmail" type="email" placeholder="you@example.com" spellcheck="false" autocomplete="username"></label>
+          <label class="field"><span>Password</span><input id="acctPass" type="password" placeholder="at least 8 characters" autocomplete="current-password"></label>
+        </div>
+        <div class="row" style="margin-top:.7rem">
+          <button type="button" class="btn primary" id="btnCreateAcct">Create account</button>
+          <button type="button" class="btn" id="btnSignIn">Sign in</button>
+        </div>
+        <p class="hint-line">The first upload waits for address verification. Nothing else needs an account.</p>
+        <div class="row" style="margin-top:.9rem">
+          <label class="switch"><input type="checkbox" id="sSyncText"> Sync transcript text</label>
+          <label class="switch"><input type="checkbox" id="sSyncCell"> Sync over cellular</label>
+        </div>
+        <label class="field" style="margin-top:.8rem"><span>Server</span><input id="sServer" spellcheck="false"></label>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Station</h2></div>
+        <div class="grid2">
+          <label class="field"><span>My call</span><input id="sCall" maxlength="12" spellcheck="false"></label>
+          <label class="field"><span>Band</span><input id="sBand" spellcheck="false"></label>
+          <label class="field"><span>Frequency (kHz)</span><input id="sFreq" inputmode="numeric"></label>
+        </div>
+        <p class="hint-line">My call is the default for the next session; an open session keeps the call it started with. Activity and refs are chosen on Sessions.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Transcript colours</h2><span class="muted small">QSO membership is the background; TX/RX/NT are text colours.</span></div>
+        <div class="grid2">
+          <label class="field"><span>QSO background</span>
+            <div class="colour-pick"><input type="color" id="sColor-qsoBg"><code id="sColorVal-qsoBg">#F2ECDC</code></div>
+          </label>
+          <label class="field"><span>TX text</span>
+            <div class="colour-pick"><input type="color" id="sColor-txColor"><code id="sColorVal-txColor">#1B4E97</code></div>
+          </label>
+          <label class="field"><span>RX text</span>
+            <div class="colour-pick"><input type="color" id="sColor-rxColor"><code id="sColorVal-rxColor">#125837</code></div>
+          </label>
+          <label class="field"><span>NT text</span>
+            <div class="colour-pick"><input type="color" id="sColor-ntColor"><code id="sColorVal-ntColor">#7B7361</code></div>
+          </label>
+        </div>
+        <div class="row" style="margin-top:.3rem">
+          <button type="button" class="btn small-btn ghost" id="btnColorReset">Reset to defaults</button>
+          <span class="small muted">Changes apply to the transcript immediately.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Keyer</h2><span class="badge" id="keyerBadge">simulated</span></div>
+        <div class="grid2">
+          <label class="field"><span>Port</span>
+            <select id="sPort">
+              <option value="">none (typing only)</option>
+              <option value="usbserial-1420">usbserial-1420</option>
+              <option value="/dev/ttyUSB0">/dev/ttyUSB0</option>
+            </select>
+          </label>
+          <div class="field"><span>Iambic mode</span>
+            <div class="row">
+              <button type="button" class="btn mode-btn" id="sModeA">Mode A</button>
+              <button type="button" class="btn mode-btn" id="sModeB">Mode B</button>
+            </div>
+          </div>
+        </div>
+        <div class="slider-row"><strong>Speed</strong><input type="range" id="sWpm" min="5" max="50" value="25"><span class="val" id="sWpmVal">25 WPM</span></div>
+        <div class="slider-row"><strong>Pitch</strong><input type="range" id="sPitch" min="400" max="1000" step="10" value="700"><span class="val" id="sPitchVal">700 Hz</span></div>
+        <div class="slider-row"><strong>Volume</strong><input type="range" id="sVol" min="1" max="5" value="3"><span class="val" id="sVolVal">3 / 5</span></div>
+        <div class="row" style="margin-top:.7rem">
+          <label class="switch"><input type="checkbox" id="sSide"> Sidetone on</label>
+          <span class="small muted">Volume is PWM duty at the keyer — a real level, not a mute.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Macros per activity</h2><span class="muted small">Tokens <code>&lt;call&gt; &lt;mycall&gt; &lt;ref&gt; &lt;rst&gt; &lt;freq&gt;</code> resolve at send time.</span></div>
+        <div id="macroEditors"></div>
+      </div>
+    </section>
+
+    <!-- =========================== DIAGNOSTICS ========================= -->
+    <section class="screen scroll" id="screen-diagnostics" data-screen="diagnostics" aria-label="Diagnostics">
+      <div class="screen-head">
+        <div><h1>Diagnostics</h1><p class="muted" id="diagMeta">—</p></div>
+        <div class="row">
+          <button type="button" class="btn" id="btnConnect">Disconnect</button>
+          <button type="button" class="btn ghost" id="btnDiagClear">Clear</button>
+        </div>
+      </div>
+      <p class="small muted" id="syncMeta">Sync — placeholder, no account.</p>
+      <p class="small muted">Raw line monitor, both directions. Hand commands: <code>ID?</code>, <code>PING</code>, <code>CFG?</code>, <code>SPD 30</code>, <code>STOP</code>, <code>SEND TEST</code>.</p>
+      <div class="diag-log" id="diagLog"></div>
+      <form class="diag-send" id="diagForm" autocomplete="off">
+        <span class="prompt">&gt;</span>
+        <input id="diagInput" placeholder="ID? · CFG? · SPD 30 · SEND TEST" spellcheck="false">
+        <button type="submit" class="btn">Send</button>
+      </form>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="repository.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
