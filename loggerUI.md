@@ -15,20 +15,21 @@ Five screens, reached by `Alt`+`1` … `Alt`+`5` from anywhere or by the tabs in
 1. **Operate** (default whenever a session is active, 90% of time here)
    - Header: brand, the `mockup` tag in the prototype, and the screen tabs.
    - Mode banner: `CQ` · `QSO`, with a sub-label (`not in a QSO`, `with KE5ABC`, `· sending` while a send is in flight), and the one gesture that matters — `Ctrl`+`Enter` → `opens a QSO` / `logs the QSO`.
-   - Station strip: my call, my refs, band, frequency, Keyer connection status, sync status. Keyer and sync are buttons; the rest is read-only.
-   - Transcript: scrolling log, direction-coloured, timestamped, monospace, large text for outdoor use.
+   - Station strip: my call, my refs, band, frequency, Keyer connection status, sync status, and the audio state — `REC 00:41` while a take is running, `Paused` when the operator stopped it, `No audio` when the session has none. Keyer, sync and audio are buttons; the rest is read-only.
+   - Transcript: scrolling log, direction-coloured, timestamped, monospace, large text for outdoor use. Every line is seekable to its own audio (see [Session audio](#session-audio)).
+   - **Playback bar**, under the transcript and only while the session has audio: play/pause, `Pause recording`, position and total, `Take 2 of 4`, a `Line` / `Session` label saying which is playing, and `Prev` / `Next` buttons as touch fallbacks for the arrow keys. It is a review control: nothing in it is ever needed to log a QSO.
    - **QSO bar** — read-only, one row per derived field, present only while a QSO is open (see [Derived, not entered](#derived-not-entered)).
    - Macro bar: eight macros, `Ctrl`+`1` … `Ctrl`+`8`, each showing its key and its label (`CQ`, `599 BK`, `TU QRZ`, `73`, `QRL?`, `AGN?`, `QRS`, `QSY`). The label is the operator's name for the macro; the macro text is edited in Settings. `F1`–`F8` are aliases.
    - Action row: `Start QSO` / `Log QSO` (the same action as `Ctrl`+`Enter`), `Stop` (`Esc`), `Clear`. Touch fallbacks for a phone without a keyboard, not the operating path.
-   - **Composer**: the direction pill, **the input line** — always focused, the only editable control on the screen — and an `Enter` button that does exactly what the `Enter` key does (commit RX); it is not a send button. The placeholder says what the current mode expects (`Type call + your report (559)…` vs `Type what you hear…`) and is set in sentence case, because a prompt is not traffic.
+   - **Composer**: the direction pill, **the input line** — always focused while operating, and the only editable control in the operating state — and an `Enter` button that does exactly what the `Enter` key does (commit RX); it is not a send button. The placeholder says what the current mode expects (`Type call + your report (559)…` vs `Type what you hear…`) and is set in sentence case, because a prompt is not traffic.
 2. **Sessions**: the active session, a `New session` form, and past sessions with enter, export, and delete. The only place a session is created or entered.
-3. **Log**: the active session's summary and QSO list, search by call/ref/state/grid/date, post-hoc edit, delete, export (ADIF and the transcript sidecar).
+3. **Log**: the active session's summary and QSO list, search by call/ref/state/grid/date, post-hoc edit, per-QSO playback, delete, export (ADIF, the transcript sidecar, and the session audio).
 4. **Settings**: account and sync, station, Keyer, macros per activity. Configuration, not part of the QSO loop.
 5. **Diagnostics**: raw serial monitor, a hand-command box, and the last sync result, device id, clock offset and any conflicts.
 
 **Operate and Log belong to one session.** With no active session — a fresh device, a wiped profile, or a sync restore that has not been entered — both render only a single empty state: `No session` / `Enter a session first — start or open one on Sessions`, plus a single button that opens Sessions. There is no banner, station strip, transcript, QSO bar, macro bar, or composer, and no operating key does anything; a key that looked live over an empty session is exactly the mistake this design exists to prevent. The app opens on Sessions in that state. Once a session is active, Operate is the default again, and the station strip, the input line, and the transcript all belong to that session.
 
-No modal, and no second field on the Operate screen: a field that can take focus mid-QSO is how the operator ends up typing into the wrong place with the other station waiting.
+No modal, and no second *input* field on the Operate screen: a field that can take focus mid-QSO is how the operator ends up typing into the wrong place with the other station waiting. The one deliberate exception is the RX correction editor — a review action, not an input, which greys the composer, labels itself `CORRECTING`, and refuses to open while a send is in flight (see [Session audio](#session-audio)).
 
 **Feedback that is not traffic is a toast.** A refused send, a refused open, a queue count, a delete confirmation: a small message at the bottom of the screen for about 2.6 s. It never takes focus and never blocks. Anything that must survive — the QSO opened, the QSO logged, a stopped send, a missing report — is a notice line in the transcript instead, so the record explains itself later.
 
@@ -44,17 +45,21 @@ No modal, and no second field on the Operate screen: a field that can take focus
 | `Ctrl`+`Enter` (`Cmd`+`Enter` also) | **Act.** No QSO open → open one from the line you have typed (empty field: a notice, nothing else). QSO open → add the line if there is one, then log the QSO |
 | `Ctrl`+`1` … `Ctrl`+`8` | Send macro 1…8 |
 | `F1` … `F8` | Aliases for the macros, for a full-size keyboard |
-| `Esc` | Stop sending; with nothing sending, clear the line |
+| `Ctrl`+`↑` / `Ctrl`+`↓` | Move the review cursor to the previous / next line, and play that line |
+| `Ctrl`+`Space` | Play or pause the session audio continuously from the review cursor |
+| `Ctrl`+`Shift`+`Space` | Correct the line under the review cursor (`RX` only; a toast on a TX or `NT` line) |
+| `Esc` | Stop sending; with nothing sending, stop playback; with neither, clear the line |
 | `Alt`+`1` … `Alt`+`5` | Operate / Sessions / Log / Settings / Diagnostics |
 
 Rules that fall out of this:
 
-- **No Tab.** Focus never leaves the input line while operating, so there is no traversal cost and no way to type into the wrong control.
+- **No Tab.** Focus never leaves the input line while operating, so there is no traversal cost and no way to type into the wrong control. The correction editor is the single exception and is entered by an explicit chord, never by traversal.
 - **`Ctrl` and `Cmd` are both accepted**, so a Mac or iPad keyboard works unchanged.
 - **The entry box is always capitals.** Calls, refs, and reports are exchanged in capitals, so the field upper-cases what is typed the moment it lands — value and caret, not just styling — and a committed line carries exactly what the parser saw. There is no lower-case state to get into and no quiet mis-parse from `k-1234`.
 - **Macros are on digits, not function keys.** An iPhone-size Bluetooth keyboard usually has no function row; every one has `Ctrl`. `F1`–`F8` remain aliases for full-size keyboards.
 - **One modifier per action, one family per area.** `Ctrl` drives the operating loop; `Alt` leaves it. The one three-key chord is `Ctrl`+`Shift`+`Enter` for a note, and it exists because the alternatives do not survive a browser: `Alt` is the browser's own key (Chrome and Firefox take focus for their menu before the next keystroke reaches the page), and `Ctrl`+`N`/`Ctrl`+`M` are already spoken for. `Ctrl`+`Enter` still logs, so a note chord built on it can only ever be a deliberate extra key.
 - **Direction is per line, not a mode.** The input pill reads `RX`, flips to `TX` while `Shift` is held, `NT` while `Ctrl`+`Shift` are held, and `QSO` while `Ctrl` alone is held in CQ mode — the line that would open a QSO. In QSO mode `Ctrl` leaves it at `RX`, because `Ctrl`+`Enter` now logs rather than opens. There is no TX/RX switch to forget.
+- **Audio review is built the way the note chord is.** `Ctrl`+`Space` is the base and `Ctrl`+`Shift`+`Space` is the deliberate extra key, so a correction can never be a stray chord, and `Ctrl`+`↑`/`↓` is the only new cursor in the app — the review cursor, which never moves focus.
 - **The pill follows held keys only.** It is reset when either modifier is released and when the window loses focus, so an alt-tab can never leave the line looking like a send.
 - **Signing in has no key, on purpose.** The account is configuration: it is set up once, in Settings, with ordinary fields where tabbing is allowed (the same exception as the Sessions form and the Log screen's post-hoc edit). No keystroke on the Operate screen reaches the sync engine, because the one thing a mid-QSO key press must never do is open a form.
 - **Screens and macros are only live on the Operate screen, and only while a session is active**; `Alt`+`1`…`5` works from anywhere, so the operator can always get back. With no active session the operating keys are inert, `Ctrl`+`Enter` included. (The mockup's `Alt`+`P` and `Alt`+`K` work anywhere too, and the note chord currently does as well — see [Mockup deltas](#mockup-deltas).)
@@ -132,6 +137,8 @@ Nothing in a QSO is typed into a form. The QSO bar is a view of the transcript; 
 
 ## Transcript rendering
 
+- **Every line is a way into the audio.** A line with an offset is seekable; a line without one (`NT`, or a session with no recording) carries no marker and cannot be clicked into playback. There is no separate set of timestamps to read: the line's own time is the handle.
+- **Corrections are visible as corrections.** A corrected line keeps its colour and gutter as an RX line and gains a small `corrected` marker, so the transcript never pretends the first read was the only read — and never hides that the record changed.
 - Direction is colour plus a left gutter mark, never colour alone — daylight readability on a phone screen is poor and colour is the first thing to fail. `TX` is solid blue, `RX` solid green, `NT` a dashed grey edge: a note must not read as traffic when the transcript is skimmed later. The opening line's gutter reads `QSO` in ink, not `RX`.
 - **Every traffic line carries its source**, small and muted after the text: `typed`, `macro`, `paddle`, or `keyed`. A copied line and a keyed one look different at a glance, and a macro's text is not mistaken for something the operator composed on the spot.
 - **A TX line is posted before it is sent, and fills in as it goes.** The whole text goes into the transcript the moment it is queued, drawn grey, and each character turns black as the Keyer confirms it keyed that character. The transcript therefore shows the send happening, not text appearing after the fact, and it is the on-screen proof that the radio actually transmitted. A stopped or pre-empted send leaves the rest grey, with a notice line saying how many characters never went out; the line's stored text is only what the Keyer confirmed, so a half-sent line can never read as a completed one.
@@ -140,6 +147,55 @@ Nothing in a QSO is typed into a form. The QSO bar is a view of the transcript; 
 - Non-traffic state changes — QSO opened, QSO logged, send stopped, paddle pre-emption — are written into the transcript as an italic notice line. The record then explains itself without a dialog.
 - The list is virtualised with a capped render window. A long activation session runs to hundreds of thousands of lines and must not degrade typing latency.
 - Autoscroll follows new lines unless the operator has scrolled up, in which case it stops until they return to the bottom. A **`Jump to latest`** button appears while they are scrolled up and returns them to the tail in one press, so catching up never requires finding the bottom by hand.
+
+---
+
+## Session audio
+
+The session is recorded in takes ([`logger.md`](logger.md)): normally one long take, and a new one each time the operator pauses for a break. This section is how it is used: the loop is *arrow to the line, hear it, fix it* — which is the whole reason a new operator can operate in real time and fill in the gaps afterwards.
+
+### The review cursor
+
+- **A line at a time, moved with `Ctrl`+`↑`/`↓`.** The cursor is a visible outline on one line, distinct from the QSO bar's provenance column, and it does not move focus: the composer keeps the caret throughout.
+- **Moving it plays.** Each move resolves the line's take, seeks to its `from` minus about 1.5 s, and plays to `to`, so holding the arrow key walks the audio line by line and the operator hears exactly the copy in front of them — across a break, the cursor simply moves into the next take. Clicking a line does the same thing, which is why lines now have a click action instead of a pointer cursor with nothing behind it.
+- **A line with no audio is skipped, not silent.** `NT` lines and any line from a session with no recording are passed over rather than played as a pause, so the cursor never stops on something it cannot explain.
+- **Not stored.** The cursor is screen state: it survives switching screens, and dies when the session does. Reopening a session puts it on the newest line.
+- **Autoscroll is suspended while the cursor drives playback**, so the transcript does not run away from the operator's thumb; `Jump to latest` brings them back.
+
+### Playback
+
+- **`Ctrl`+`Space` is continuous, from the cursor to the end of the session, chaining takes in order.** The bar reads `Take 2 of 4` beside the position, so a break is visible as a break rather than as a jump in the timeline. The `Line` / `Session` label in the bar says which of the two is playing, so a line clip and a listen-through are never mistaken for each other. Pressing it again pauses; `Esc` stops.
+- **Starting a send stops playback.** A `Shift`+`Enter`, a macro, or paddle input cancels whatever is playing, because hearing last minute's audio over this minute's contact is worse than missing it.
+- **Playback is never traffic.** It writes no transcript line, changes no QSO state, and cannot open or log anything. It is the only control on the screen that survives being pressed by accident.
+- **Recording is visible without being loud**: the strip cell reads `REC 00:41` with elapsed time, and starting recording writes an italic notice line into the transcript (`Recording · session audio on`), so the record says which parts have audio. If recording fails or permission is refused, the cell reads `No audio` and the session carries on untouched.
+
+### Breaks
+
+A break is a pause in the recording, not a gap in the log. `Pause recording` and `Resume` are clicks on the audio cell (also `Pause recording` in the playback bar), and they stay pointers rather than chords on purpose: stopping is a deliberate act taken between contacts, never mid-keystroke, so it is the one consequential action the app does not demand a key for.
+
+- **Pause ends the take, resume starts a new one.** Elapsed time in the strip starts again from zero, the bar's `Take n of m` increments, and the transcript gets an italic notice line either way — `Recording paused · 21:14`, `Recording · take 3` — so a break in the record is explained by the record.
+- **An unasked stop is recorded as one.** A screen lock, an unplugged input, a browser crash or leaving the session ends the take with a reason, and the transcript says so on the next line it can write: `Recording stopped · device locked`. A gap with no notice is the thing that would make the audio untrustworthy.
+- **Nothing about a break changes the log.** No line is rewritten, no offset is rebased, and a QSO opened before the break and logged after it is still one QSO. It simply gains a second audio part.
+- **The transcript shows breaks only as notices.** No waveform, no divider, no silent block — a notice line is what a break is, and it reads the same in the sidecar months later.
+
+### Correcting a line
+
+`Ctrl`+`Shift`+`Space` opens an inline editor on the cursor's line — the one place in the app where focus leaves the composer, and it is deliberate:
+
+- **The editor is unmistakable.** The composer greys out and the line grows a bordered field labelled `CORRECTING`, so there is no moment where the operator is typing into the wrong thing with a station waiting. It is refused while a send is in flight.
+- **The recording stays in reach.** `Ctrl`+`Space` inside the editor replays the line, so the loop is *listen, type, listen again, save* without leaving the field.
+- **The review cursor is frozen while the editor is open.** Arrow keys move the caret rather than the cursor, because typing has to win inside a text field; `Esc` or `Enter` closes the editor and hands the cursor back. `Tab` still does nothing, here or anywhere.
+- **`Enter` writes the correction; `Esc` abandons it and returns the caret to the composer.** The correction is appended as a new record (`revises`), it keeps the original's `audio` span — same take, same offsets, even if the operator is now three takes later — and the transcript redraws the line with a small `corrected` marker.
+- **The original is always one press away.** A `Corrected` marker in the line opens the earlier text underneath in muted type — what was heard, against what should have been. For a new operator that is the teaching, not an audit trail.
+- **A logged QSO is never changed silently.** When the correction would change a derived field — `call`, `rstRcvd`, `theirState`, `theirGrid`, `theirRefs` — `Ctrl`+`Enter` saves the correction *and* applies that field change to the logged QSO, which is the ordinary Log-edit write and syncs like any other edit. `Enter` alone corrects the transcript and leaves the record as it was.
+- **While a QSO is open, the bar simply re-parses.** No second gesture, no form: the QSO bar already shows where every value came from, so a corrected call shows up there with its new provenance line.
+- **RX only.** A TX line records what the Keyer confirmed it keyed, and a note is the operator's own annotation; the editor refuses both with a toast rather than let the record be falsified.
+
+### On the Log screen
+
+- **Every row plays its QSO.** `Play` seeks into the QSO's first span and plays its parts back to back; a QSO a break interrupted says `2 parts` next to the action rather than pretending to be one clip. With no audio the action is absent rather than disabled, and the `UTC` cell carries the clip's length so it is obvious the audio exists.
+- **The session summary says what the audio is**: `Audio 41:12 · 6.2 MB`, or `No audio for this session`, next to the export line. Audio is a downloadable export like the ADIF, so its size belongs where the other export facts are.
+- **Corrections can be reviewed from here too.** A `corrected` marker in the row opens the line's history in the same component, so a call fixed three hours ago can still be compared against the audio.
 
 ---
 
@@ -166,10 +222,10 @@ The Log is the active session's QSO list, where a QSO is read and corrected afte
 - **Session summary card** for the active session: activities, my refs, QSO count, and session start, with an export line underneath — warn-coloured "No export yet for this session…" until an export runs, green with the time afterwards. Export is the primary backup, so its state is visible rather than remembered.
 - **Ref check is a nudge, never a block.** If any their-ref (or my ref) fails its activity's format pattern, a warn-coloured box lists the offenders and the ADIF export asks once, with `Export anyway`. A typo is worth flagging; it is not worth losing an activation over.
 - **Search** matches call, ref, state, grid, and UTC date, case-insensitively.
-- **Columns**: `UTC`, `Call`, `Band`, `Freq`, `RST`, `Their ref`, and the row actions. `RST` reads `sent / rcvd`; a missing received report colours the cell. Refs are joined with `·` and coloured when they fail the pattern.
+- **Columns**: `UTC`, `Call`, `Band`, `Freq`, `RST`, `Their ref`, and the row actions. `RST` reads `sent / rcvd`; a missing received report colours the cell. When the QSO has audio, its clip length sits beside the `UTC` value — the same fact as its `Play` action, kept visible so a QSO with no recording is obvious rather than merely quiet. Refs are joined with `·` and coloured when they fail the pattern.
 - **Edit** replaces the row with an inline form — call, RST sent, RST rcvd, their refs, comment — saved with `Save`, abandoned with `Cancel` or `Esc`. A callsign is required. Reports are normalised on save (`5NN` → `599`), and refs are re-parsed from the text: whitespace or comma separated, each token tagged by the pattern it fits, with anything unmatched tagged as the current activity so the ref check will catch it instead of silently dropping it.
-- **Delete is immediate** and removes only the QSO record; transcript lines stay, because the transcript is never edited.
-- **Two exports**: ADIF for the log, and a transcript sidecar (`session`, `qsos`, `lines`) for everything else. Both download from the Log header, named with the UTC date and my ref.
+- **Delete is immediate** and removes only the QSO record; transcript lines stay, because the transcript is append-only — a correction is a new record, not an edit.
+- **Three exports**: ADIF for the log, a transcript sidecar (`session`, `qsos`, `lines`) for everything else, and the session audio — or one clip per QSO. They download from the Log header, named with the UTC date and my ref; the `.zip` holds the first two, and audio is its own download because it is much the largest file.
 - **Two empty states.** With no active session, the screen is the shared `No session` block and nothing else. With a session but no matching rows, the list says no QSOs match, every line is still there, and CQ chatter is never exported.
 
 ---
@@ -179,6 +235,7 @@ The Log is the active session's QSO list, where a QSO is read and corrected afte
 Changes apply immediately; there is no Save button, because there is no modal in this app.
 
 - **Account and sync** — optional, and the log works without it. Signed out: email and password with `Create account` / `Sign in`; the first upload waits for address verification. Signed in: who, status, last sync, queued count, then `Sync now`, `Sign out`, `Delete account`. Deleting the account needs a second click within a few seconds, and the button says so; the local log is kept either way. The two sync switches (`Sync transcript text`, `Sync over cellular`) and the server URL live here too. Off, only QSOs and settings sync — notes and the copy stay on the device.
+- **Session audio**: `Record session audio` on/off, the input device, a `Test` that records five seconds and plays it straight back, the active session's audio size, and `Delete this session's audio` behind a second click. Underneath, the session's **takes** are listed newest first with start time, length, size, and why each ended (`paused`, `device locked`, `app closed`), each with its own `Delete` — the record of where the audio is, in the place a person goes to fix it. The device list is the whole point of the setting: on a desktop the soundcard's line-in or stereo mix hears the radio, while the default microphone hears the room — and on a phone the microphone hears the speaker, which is muffled but readable. Whisper-quiet, not silent: a recording with nothing of the other station in it is the one failure this screen can prevent.
 - **Station**: my call, band, frequency in kHz. My call is the default for the next session; an open session keeps the call it started with. Activity and refs are not here: they belong to the session, are chosen on the Sessions screen when it starts, and are never edited afterwards. The ref format hint (`K-1234, VE-5678` / `W7A/PE-001`) lives in that form, next to the field it constrains.
 - **Keyer**: port (a list, including `none (typing only)`), iambic mode A/B, speed (5–50 WPM), pitch (400–1000 Hz), volume (1–5), sidetone on/off. Volume is PWM duty at the keyer, so it is a real level, not a mute. Every change is pushed to the Keyer when it is connected.
 - **Macros per activity**: eight inputs, labelled `F1`–`F8`, live-applied as they are typed. Tokens `<call> <mycall> <ref> <rst> <freq>` are resolved at send time; `<call>` is `?` until a call is known and `<rst>` falls back to the `5NN`/`599` default. A macro goes out as one `SEND` line, so 128 bytes is the ceiling.
@@ -241,7 +298,10 @@ Deliberately left out, so the single-field model stays small:
 - **Mode selection.** Every QSO logs as `CW` in the mockup; `mode` exists in the record and the export but has no control until a non-CW mode is supported.
 - **Macro editing while operating.** Macros are edited in Settings between QSOs.
 - **Any sync control on the Operate screen.** No manual sync button, no account banner, no "last synced" toast during a QSO. The status line in the station strip is the whole interface while operating.
-- **In-QSO correction.** Editing the call, RSTs, refs, state, or grid mid-QSO would mean a second input or a focus change; corrections are post-hoc, on the Log screen.
+- **Editing the QSO bar.** The derived fields stay read-only while operating and are changed afterwards in the Log. RX *lines* can be corrected while a QSO is open — that is the case the audio creates — but the bar itself is never a form.
+- **A waveform.** No waveform display, no zoom, no scrubbing by eye. The transcript plus per-line seeking is the navigation, and a second visual reading surface competes with the copy.
+- **A recorder per QSO.** Recording follows the session and the operator's breaks, never the contact: a recorder started per contact misses the exchange that opens it, and a take that ended at `Log QSO` would cut off the closing roger.
+- **Decoding.** The recording is played, never decoded. No audio-to-text, no tone detection, no "did you mean" — the operator's ears and the transcript are the system ([`plan.md`](plan.md)).
 - **Session switching from the Operate screen.** No key starts or enters a session; `Alt`+`2` and the Sessions screen are the only way, because a session change replaces what the input line is recording and must never be a stray chord.
 
 ---
@@ -256,5 +316,5 @@ The prototype is clickable, not the product. These are the places where it diffe
 - **The restore marker is missing.** Sign-in queues the local log and toasts the count; it never shows the `Restoring…` transcript marker the Sync section promises.
 - **Provenance is hidden on a phone.** Below 680 px the QSO bar's note column is removed; the spec wants the source visible, so the layout has to fold it into the row rather than drop it.
 - **The note chord is accepted on every screen.** The `Ctrl`+`Shift`+`Enter` branch runs before the screen check, so a note can be appended while Log or Settings is showing. It should be Operate-only, like every other operating key.
-- **Transcript lines look clickable and are not.** They carry a pointer cursor and a hover tint with no click action. Either the line opens something (a QSO, a detail view) or it should not advertise it.
+- **No audio at all.** The mockup has no recording, no playback bar, no audio cell in the station strip, no review cursor, and no correction editor. Its transcript lines do carry a pointer cursor and a hover tint with no action — which is now exactly backwards: in the app a line with an offset plays, and a line without one must not look clickable.
 - **Mockup-only affordances.** `Alt`+`P` (paddle character), `Alt`+`K` (Keyer connect), `Clear` (empties the transcript and drops an open QSO without logging; the app never deletes transcript lines), the `mockup` tag, the "mockup only" toast text, and the seeded two QSOs plus a dozen transcript lines.

@@ -117,7 +117,7 @@ GET  /v1/sync/pull?since=<cursor>&limit=500
 
 Last-write-wins per record, not per field. Two devices editing different fields of the same QSO means one edit is lost. That is accepted: a QSO edit is a rare, deliberate act in the Log screen after a contact, and a field-level merge would need per-field timestamps or a CRDT for a case that happens a few times a year on one operator's two devices. The losing version is not merged and the app does not pretend it was — the Diagnostics log records the conflict with both timestamps.
 
-Transcript lines never conflict because they are immutable and carry UUIDs; the append-only design was already sync-shaped.
+Transcript lines never conflict because they are never rewritten and carry UUIDs; the append-only design was already sync-shaped. An RX correction is a new line carrying `revises` for the line it supersedes, so it merges as an insert like any other line, and two corrections of the same line resolve by the same `created_at` / `device_id` rule as a QSO edit. A reader resolves a chain to its newest record.
 
 **Tombstones.** A delete writes `deleted: true` with a fresh `updated_at` and is synced like any other change, so a delete on the phone reaches the laptop. Tombstones are kept for a year, then vacuumed; a device offline longer than that may resurrect a record — accepted, and the sync status line says how long it has been since the last sync.
 

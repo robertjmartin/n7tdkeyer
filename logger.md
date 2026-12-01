@@ -1,6 +1,6 @@
 # N7TD Logger — core structure
 
-The Logger is the browser/Android application. This file covers what the app *is*: its operating states, data model, storage, export, activity rules, and macros.
+The Logger is the browser/Android application. This file covers what the app *is*: its operating states, session audio, data model, storage, export, activity rules, and macros.
 
 Screen layout and keybindings are in [`loggerUI.md`](loggerUI.md). Everything that crosses the USB cable is in [`keyer_protocol.md`](keyer_protocol.md). Project scope and decisions are in [`plan.md`](plan.md).
 
@@ -44,14 +44,24 @@ type TranscriptLine = {
   src: 'typed' | 'macro' | 'paddle' | 'keyed';
   text: string;           // on a TX line: what the Keyer confirmed it keyed
   queued?: string;        // on a TX line: the whole text handed to the Keyer
+  audio?: AudioSpan;      // which take, and where in it
+  revises?: string;       // id of the line this correction supersedes
   band?: string;
   freqKhz?: number;
+};
+
+type AudioSpan = {
+  take: string;   // id of an AudioTake: which recording
+  from: number;   // ms from that take's first sample: first keystroke
+  to: number;     // ms from that take's first sample: last keystroke / TX event
 };
 ```
 
 Characteristics:
 
-- Lines are never rewritten once committed. Corrections are new lines (`AGN?` is part of the record).
+- Lines are never rewritten once committed, and correcting one does not change that: a correction is a new record carrying `revises`, resolved at read time (see [Corrections](#corrections)). `AGN?` and repeats are their own lines — they are part of the record, not an edit.
+- **`audio` is a pointer into one take, not a timestamp.** `take` names the recording and `from`/`to` are milliseconds from that take's first sample: the first and last keystroke on a typed line, or the first and last Keyer `TX` event on a paddle, macro or keyed line — what actually went out. A take id with an offset is self-contained, which is what makes stopping and restarting the recorder free: a new take is a new id and its own zero, and no earlier line is rebased or renumbered. The wall-clock `ts` is unchanged and is what sync compares; offsets never leave the device.
+- **`NT` lines carry no `audio`.** A note is the operator's own annotation — a ref read off a spot, a name — not something that was heard or sent, so it has nothing in the audio to point at. Pointing a note at the moment it was typed would invite the reader to play audio that cannot explain it.
 - A TX line is written when the text is queued, with `queued` holding the whole string, and `text` grows by one token each time the Keyer reports that token keyed. The difference is what the UI draws grey: a send that is stopped, pre-empted by the paddle, or cut off by an unplugged port leaves `text` at exactly what went out. `queued` is kept so the transcript can still show what was intended, but only `text` is parsed for derived fields — a report that never left the keyer is not a report sent.
 - `dir: 'nt'` is the operator's own note — a ref read off a spot, where the other station says he is, a name. It is parsed like an RX line for the derived fields but is never transmitted, never counted as a report sent, and never opens a QSO. Notes live in the session and in the transcript sidecar; ADIF stays clean.
 - During `CQ` mode, lines carry `qsoId: null` and are kept in the session but never exported to ADIF.
@@ -59,6 +69,17 @@ Characteristics:
 - Because the log is append-only with UUIDs, sync merges without renumbering and a transcript line is never rewritten on another device.
 
 `src: 'paddle'` and `'keyed'` both come from the Keyer's `TX` events; the app maps `PADDLE` to `paddle` and `APP` to `keyed`. See [`keyer_protocol.md`](keyer_protocol.md).
+
+### Corrections
+
+An RX line can be wrong — the operator copied what they could and the rest went into QSB. That is the case the recording exists for, so a line has a correction path:
+
+- **A correction is a new line.** It carries `revises: <line id>` plus the same `sessionId`, `qsoId`, `dir`, `ts` and `audio` span as the line it corrects, and is committed append-only like everything else. The original record is never modified, so sync still merges without rewriting, a second device converges on the newest record in the chain, and nothing has to be renumbered.
+- **The reader resolves the chain.** Newest record wins by `createdAt`, with `deviceId` as the tie-break — the same conflict rule every record uses. Every read path goes through the resolution: the transcript, the parser, the sidecar export. A corrected line is therefore what later parsing sees.
+- **The corrected span is the original's.** A correction keeps the original `audio` span — same take, same offsets — because those point at the audio that was heard, not at the typing that fixed it. A correction made three takes later still plays the earlier take.
+- **The transcript shows the corrected text with a `corrected` marker**, and the original is one press away. For a new operator that history is the point: it shows what they heard against what they should have heard.
+- **Only RX lines are correctable.** A TX line's `text` is what the Keyer confirmed it keyed, and a note is the operator's own annotation; rewriting either would falsify the record. A send that went out wrong is fixed by sending it again, which is its own line.
+- **A correction never rewrites a logged QSO behind the operator's back.** If the QSO is still open, the bar re-parses. If it is logged, the correction offers the field it would change — `call`, `rstRcvd`, `theirState`, `theirGrid`, `theirRefs` — as a separate press that writes through the ordinary Log-edit path, so it syncs as an edit with its own `updatedAt` rather than riding along with the line. A corrected transcript must not silently change a record that has already been exported or uploaded.
 
 ---
 
@@ -83,6 +104,8 @@ type Qso = {
   dateUtc: string;            // YYYY-MM-DD
   timeOnUtc: string;          // HHMMSS
   timeOffUtc: string | null;
+  audio: AudioSpan[];         // where this QSO is in the takes: usually one
+                              // span, more when a break fell inside the QSO
   freqKhz: number | null;
   band: string | null;
   mode: string;               // free text, not a union: 'CW', 'SSB', 'USB', 'FM', 'FT8'
@@ -107,6 +130,8 @@ My side is deliberately absent from the record. Call, activities and refs belong
 
 `theirGrid` is the same idea with a stricter shape: a 4- or 6-character Maidenhead locator — two letters `A`-`R`, two digits, optionally two more letters `A`-`X` (`CN97`, `CN97AR`). That pattern is distinctive enough that it needs no position rule at all: any token in an RX or `NT` line that fits it is the other station's grid, stored upper-case, first match wins. A six-character locator is not split at export: `GRIDSQUARE` takes 2, 4, 6 or 8 characters, and `GRIDSQUARE_EXT` exists only for 10- and 12-character locators.
 
+`audio` is a list of marks into the recordings, not copies of them: the span for the take the QSO opened in, plus another span for every later take it carried on in, in order. Usually it is a single span, and it is empty for a session with no audio. The list rather than two numbers is what makes a break mid-QSO harmless: an operator who stops for ten minutes and comes back to the same caller gets a QSO whose audio is two parts, and nothing has to be stitched to keep the record honest. The open end of a span is simply where the take ended — logging the QSO closes it, and a QSO logged while recording is paused ends at the last sample recorded.
+
 `mode` is a free string rather than a union. The app is built around CW — the Keyer path, the macros, the `599` default and the QSO bar are all CW behaviour — but a contact made on another mode still has to be loggable without an app update, and enumerating every mode a logger might meet is a maintenance tax for no gain. Nothing in the app branches on the value; only the ADIF writer interprets it, mapping it onto ADIF's mode and submode enumerations and refusing a value that is in neither.
 
 ---
@@ -127,7 +152,7 @@ type Session = {
 };
 ```
 
-A deleted QSO or session is soft-deleted: `deletedAt` is set, the row stays, and sync propagates the tombstone. Nothing is unlinked — a transcript line belonging to a deleted QSO stays where it is, so the copy never develops holes. Transcript lines themselves are immutable and have no tombstone.
+A deleted QSO or session is soft-deleted: `deletedAt` is set, the row stays, and sync propagates the tombstone. Nothing is unlinked — a transcript line belonging to a deleted QSO stays where it is, so the copy never develops holes. Transcript lines themselves are never rewritten and have no tombstone; a correction is an additional record in the chain, not a change to an existing one.
 
 A session is one operating period at one location — an activation, or a chase session. Its `activities` and `myRefs` are chosen when it starts and never edited: moving to a new ref, or adding or removing one, is a new session, not an edit. Every ref in `myRefs` is therefore simultaneous for the whole session, which is what the one-file-per-ref export relies on.
 
@@ -135,14 +160,60 @@ There is no end marker. A session is the current one until the next one is start
 
 A chase session carries `activities` but an empty `myRefs`, because a chaser transmits no ref; the refs in its QSOs are the other station's. Sessions group QSOs for export and keep CQ-mode chatter out of the ADIF.
 
+The session record deliberately says nothing about audio. A take is a **local record in its own store**, created and ended by the recorder, never written to the outbox and never synced: it has no `updatedAt` that could turn a pause into network traffic, a restored device cannot be handed a take it does not have, and deleting a session's audio is a local delete rather than a sync event. What a reader needs is in the lines and QSOs — a take id — and a take id that does not resolve is simply a line with no playable audio.
+
+---
+
+## Session audio
+
+The session is recorded in **takes** — usually one long take, more when the operator stops for a break — and never as a file per QSO. A per-QSO recorder has to start and stop a capture device dozens of times an hour, begins after the callsign has already been heard, and puts audio state on the operating path. A take has one clock, one failure mode, and is cut into clips afterwards, when it is known which parts mattered.
+
+### Takes and breaks
+
+```ts
+type AudioTake = {
+  id: string;          // referenced by every AudioSpan
+  sessionId: string;
+  mimeType: string;    // 'audio/webm;codecs=opus' — what the browser negotiated
+  sampleRate: number;  // the encoder's real rate, not the one requested
+  startedAt: string;   // UTC of the first sample: the origin for its offsets
+  durationMs: number;  // end of the last flushed chunk
+  endedAt: string | null;
+  endReason: 'manual' | 'session-left' | 'app-closed' | 'error' | null;
+};
+```
+
+An activation can run four hours, and an operator eats, answers a phone call, and walks to the next summit. `Pause recording` ends the current take; `Resume` starts a new one with a new id and its own zero. That is the whole model of a break: two files, nothing stitched, and every line written after the break points at the new take. Takes also end unasked — leaving the session, closing the app, a dead or unplugged input, a phone that locked — and `endReason` records which, so a gap in the audio is explainable months later rather than mysterious.
+
+Re-entering a session starts a fresh take rather than pretending to resume an old one. The log is one story across takes; the audio is several. Nothing is lost by that: a line's `audio` span says exactly which take and where, so playback and export never have to guess.
+
+**Format.** Opus, 8 kHz mono, 8–12 kbps. CW sits at 400–1000 Hz, so narrowband loses nothing audible that matters, and the envelope survives: a 25 WPM dot is about 48 ms against 10 ms Opus frames. Thirty minutes is roughly 2 MB, a four-hour activation about 14 MB.
+
+**Capture.** `getUserMedia` with `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false`. This is not a preference: the browser's speech processing treats a keyed tone as noise, gating the gaps between elements and pumping the level, which destroys exactly the rhythm the recording exists to preserve. The stream feeds `MediaRecorder` with `audioBitsPerSecond` as a hint; whatever was actually negotiated is stored in `audio.mimeType` and `audio.sampleRate`, so playback and export read the truth rather than the request.
+
+**Chunks and offsets.** `MediaRecorder.start(5000)` yields a chunk every few seconds. Each chunk is stored against its take id as it arrives, with cumulative `fromMs`/`toMs` taken from the recording's own sample count and anchored to `performance.now()` at the flush. Offsets are the device's audio clock, not the wall clock, so no drift accumulates inside a take, and a browser crash costs at most the chunk in flight — never a QSO, and never the earlier takes.
+
+**Lines and marks.** Every TX and RX line's `audio` span, and every QSO's span list, are written from the origin of the take that was recording at the time (see [Transcript model](#transcript-model) and [QSO record](#qso-record)). Nothing in the audio pipeline computes a timestamp; it only ever reports a take and an offset.
+
+**Playback.** Chunks concatenate into one blob per take, and a seek resolves the take first, then the chunk inside it. **Continuous playback chains takes in `startedAt` order**, so listening to the session walks through the breaks without inventing silence: the parts are simply consecutive, and the bar says which take is playing. Playback is a review control only: it never focuses a field, never writes a transcript line, and never changes QSO state. A line whose take has been deleted or never existed on this device has no playback and says so, rather than seeking somewhere arbitrary.
+
+**Cuts.** A QSO clip is the chunk list trimmed to its spans, with the containing take's header chunk prepended so the clip plays standalone. A QSO a break interrupts exports as **one file per take**, suffixed `-p1`, `-p2`: two takes are two containers, and remuxing them is a job the browser does not offer and the log does not need. A single-span QSO exports as one file. The takes themselves are never re-encoded and never shortened by making a clip.
+
+**Failure is quiet and non-blocking.** If permission is refused, the input disappears, or the encoder fails, the session logs and keys normally, the transcript gains a notice line, and the station strip reads `No audio`. Nothing in the operating path asks the recorder whether it is ready.
+
+**Limits, stated rather than discovered.** Recording is foreground only: a backgrounded or screen-locked WebView phone stops capturing, the take ends with `endReason` saying so, and resuming starts a new take where the operator left off. Desktop background tabs keep recording. A foreground service in the Android shell is the post-v1 route to closing that gap.
+
+**Privacy.** Takes are local, are never uploaded, and are not part of the transcript sidecar. A notice line is written into the transcript whenever a take starts or ends, so a log read months later says which parts have audio and where the breaks were. `Delete this session's audio` and per-take delete live in Settings. Deleting a QSO leaves the takes alone — the recording is continuous where it exists, and audibly editing it would cost more than it buys; the QSO's spans go with the record. This is a dictaphone for checking copy: it is never decoded, and the no-decode rule in [`plan.md`](plan.md) stands.
+
 ---
 
 ## Storage
 
-**IndexedDB via Dexie** for v1, behind a small repository interface (`getQso`, `putQso`, `listTranscript`, `search`, `exportSession`). Stores: `sessions`, `qsos`, `lines`, `settings`, plus the sync bookkeeping — `outbox` (one row per changed record) and `meta` (`deviceId`, session, pull cursor, clock offset).
+**IndexedDB via Dexie** for v1, behind a small repository interface (`getQso`, `putQso`, `listTranscript`, `search`, `exportSession`, `appendAudioChunk`). Stores: `sessions`, `qsos`, `lines`, `settings`, plus the sync bookkeeping — `outbox` (one row per changed record) and `meta` (`deviceId`, session, pull cursor, clock offset). Audio chunks live in their own database, not in the log's.
 
 - Works in every target WebView with no special response headers, no WASM download, no origin-isolation requirements.
 - Volume is trivial: a heavy activation year is a few thousand QSOs and a few hundred thousand transcript lines — well within IndexedDB.
+- **Audio is the one thing that is not part of the log**, in two separate databases: `takes` (metadata, one row per take) and `audio` (chunks, keyed by take id and sequence). They can be deleted, pruned or evicted without touching a record, so storage pressure reaches recordings before it reaches transcripts, and a take is never in the outbox — audio produces no sync traffic at all. Chunk writes are handed to a worker: a slow or failed audio write must never hold a transcript write, and the two never share a transaction.
 - SQLite (WASM + OPFS, or Capacitor SQLite on Android) is the escape hatch if query complexity grows; the repository interface means it is a swap, not a rewrite.
 - Call `navigator.storage.persist()` on first run so the browser does not evict the log under storage pressure.
 - **Backup discipline is a feature, not a setting**: export is one tap, and starting a new session nudges if the previous one has no export.
@@ -156,9 +227,11 @@ A chase session carries `activities` but an empty `myRefs`, because a chaser tra
 One transcript per session, and **one ADIF per entry in `session.myRefs`**:
 
 1. **`n7td-YYYYMMDD-<ref>.adif`** — ADIF 3.1.4, one record per logged QSO, no transcript payload. Clean enough to upload anywhere. `<ref>` is the single ref that file covers, because that is what both programs accept: one log, one park or one summit. A session that is a park and a summit at once, or sits in two parks, therefore produces one file per ref, and each file carries every QSO in the session — the refs are simultaneous by definition, so no QSO can belong to one and not another. A chase session, with no `myRefs`, exports one ADIF with no `MY_SIG` at all.
-2. **`n7td-YYYYMMDD-<ref>.transcript.json`** — session metadata, every QSO record, and every transcript line with timestamps, direction, and source. One file for the whole session, named for its first ref.
+2. **`n7td-YYYYMMDD-<ref>.transcript.json`** — session metadata, every QSO record, and every transcript line with timestamps, direction, source, and its audio span (take id and offsets, never audio bytes). One file for the whole session, named for its first ref.
 
-They are available together as a `.zip`, and separately for the common case (upload the ADIFs, archive the JSON). The transcript file carries a `schemaVersion` and imports back into the app, reconstructing sessions and QSO links. The same file is what `GET /v1/account/export` returns from the server, so an account holder can always get everything back without the app.
+3. **`n7td-YYYYMMDD-<ref>.opus`** — one file per take (`…-t1.opus`, `…-t2.opus`), or one `.opus` per QSO as a clip cut between its spans (with `-p1`/`-p2` when a break interrupted it). Offered but never in the default `.zip`: it is the largest artefact by an order of magnitude and the least portable. The take ids and offsets that make it searchable travel in the transcript sidecar; the bytes never do.
+
+They are available together as a `.zip`, and separately for the common case (upload the ADIFs, archive the JSON). The ZIP holds the ADIFs and the transcript and stays small; audio is a separate download. The transcript file carries a `schemaVersion` and imports back into the app, reconstructing sessions and QSO links. The same file is what `GET /v1/account/export` returns from the server, so an account holder can always get everything back without the app.
 
 **ADIF field mapping:**
 
@@ -240,9 +313,10 @@ Macro text supports tokens (`<call>`, `<mycall>`, `<ref>`, `<rst>`) resolved at 
 Optional account, local log authoritative. The full design — server schema, push/pull, conflicts, tombstones, clock skew, privacy, self-hosting — is in [`sync.md`](sync.md). The parts that constrain this file:
 
 - All ids are UUIDs; no auto-increment keys anywhere.
-- Every record carries `createdAt` / `updatedAt`; last-write-wins per record, with `deviceId` as the tie-break. Transcript lines are immutable, so they never conflict.
+- Every record carries `createdAt` / `updatedAt`; last-write-wins per record, with `deviceId` as the tie-break. Transcript lines are never rewritten, so they never conflict; a correction is a new record carrying `revises`, and two corrections of the same line resolve by the same rule as a QSO edit.
 - The repository interface is the only write path, and every write appends to `outbox` in the same transaction.
 - Deletes are `deletedAt` tombstones, not row removals.
 - Sync never touches the QSO loop: no write waits for the network, and sync state is reported in the station strip, not in the transcript.
+- **Audio is never synced, in either direction.** It is local to the device that recorded it, it is not in the sidecar, and a session's `updatedAt` says nothing about it. A device restored from the account gets the log and no recording, and an offset without a recording is simply ignored by every reader.
 
 **Stack:** a small self-hostable Node/TypeScript API (Better Auth) over Postgres, Resend for verification and reset mail. No single-vendor backend exists that covers managed Postgres + accounts + per-user authorization, so three replaceable pieces are used instead. Detail and the reasoning are in [`sync.md`](sync.md).
