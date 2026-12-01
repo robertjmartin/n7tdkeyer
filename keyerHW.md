@@ -55,8 +55,8 @@ Bare ATtiny1614, no Arduino board, same firmware. This is an **SMD kit**: DIP wa
 - **Kit difficulty**: resistors, capacitors, the opto, the piezo, and the jacks are through-hole; the MCU and CH340C are SOIC/SOP at 1.27 mm; the USB-C receptacle is the one fine-pitch part. Offer a pre-soldered option for those three.
 - **Programming**: **UPDI**, a single pin. A 3-pin header (UPDI, 5 V, GND) takes a SerialUPDI adapter or a dedicated UPDI programmer. **No bootloader** — which also removes every DTR/bootloader timing game from the app's connect path, and UPDI is hard to lock out by accident, which matters now that the chip is soldered down.
 - **Auto-reset jumper**: a 2-pin jumper in the DTR→RESET line, so reset-on-connect can be switched off. With no bootloader this is pure convenience.
-- **Support**: 100 nF per VCC pin, 10 µF bulk, 10 kΩ reset pull-up, 4.7 kΩ pull-up on UPDI.
-- **Test points** on KEY, sidetone, and UART TX/RX. A **0 Ω jumper** in series with the opto drive, so a dead opto can be bypassed while debugging.
+- **Support**: 100 nF per supply pin (ATtiny VDD, CH340C VCC), **plus one on the CH340C V3 pin** (its internal 3.3 V regulator output) and **one in the DTR→RESET path**, without which the auto-reset jumper does nothing; 10 µF bulk, 10 kΩ reset pull-up, 4.7 kΩ pull-up on UPDI.
+- **Test points** on KEY, sidetone, and UART TX/RX. A **2-pin jumper in series with the opto LED**, labelled *drive isolate*, so the drive can be opened for a current measurement or substituted with an external driver. It is deliberately **not** a bypass across the phototransistor: that would short the key line and hold the transmitter on.
 - **Mechanical**: 3.5 mm jacks on the panel edges (paddle, key, phones), a 12 mm hole or grille over the piezo, mounting holes, silkscreen labels on every pin.
 - **Design**: 2-layer, 1.6 mm, KiCad, fabricated at a common low-volume fab service.
 
@@ -265,7 +265,7 @@ The upside of having both builds is that this difference gets exercised continuo
 | 1 | USB-C receptacle (16-pin SMD) | The one awkward part; pre-solder for kits |
 | 2 | 5.1 kΩ resistor | CC1/CC2 sink pull-downs |
 | 1 | 500 mA polyfuse + TVS diode | VBUS protection |
-| 5 | 100 nF capacitor | VCC decoupling (MCU and CH340C) |
+| 6 | 100 nF capacitor | ATtiny VDD, CH340C VCC and V3, DTR→RESET coupling, one spare |
 | 1 | 10 µF capacitor | Bulk |
 | 1 | 10 kΩ resistor | RESET pull-up |
 | 1 | PC817 optocoupler | Key line isolation |
@@ -280,7 +280,7 @@ The upside of having both builds is that this difference gets exercised continuo
 | 2 | 10 µF capacitor | Phones DC block, one per channel |
 | 1 | 1×3 UPDI header | UPDI, 5 V, GND — always fitted |
 | 1 | 1×4 UART header (optional pads) | Debug tap only; the CH340C handles normal use |
-| 2 | 2-pin jumper | DTR auto-reset disable, 0 Ω opto bypass |
+| 2 | 2-pin header + shunt | DTR auto-reset disable; opto LED drive isolate (not a bypass) |
 | 1 | LED + 1 kΩ | Status |
 | 1 | PCB | 2-layer, 1.6 mm, KiCad |
 
