@@ -40,11 +40,27 @@
     }
 
     return new Promise(function (resolve, reject) {
+      /* IndexedDB calls back in a moment, or not at all: on a file:// page
+       * Chrome leaves open() pending forever. Without this guard boot would
+       * wait on "Loading local log…" indefinitely. */
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error('IndexedDB did not respond'));
+      }, 3000);
+      function settle(fn, value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(value);
+      }
+
       var request;
       try {
         request = indexedDB.open(self.name, self.version);
       } catch (err) {
-        reject(err);
+        settle(reject, err);
         return;
       }
 
@@ -74,15 +90,23 @@
       };
 
       request.onsuccess = function () {
+        if (settled) {
+          /* Arrived after the timeout — close it so the fallback stays clean. */
+          try { request.result.close(); } catch (err) { /* ignore */ }
+          return;
+        }
         self.db = request.result;
         self.db.onversionchange = function () {
           self.db.close();
           self.db = null;
         };
-        resolve(self);
+        settle(resolve, self);
       };
       request.onerror = function () {
-        reject(request.error || new Error('IndexedDB open failed'));
+        settle(reject, request.error || new Error('IndexedDB open failed'));
+      };
+      request.onblocked = function () {
+        settle(reject, new Error('IndexedDB open is blocked by another tab'));
       };
     });
   };

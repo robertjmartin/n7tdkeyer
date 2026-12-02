@@ -106,11 +106,6 @@ function renderTranscript() {
       text.textContent = line.text;
     }
     li.appendChild(text);
-
-    var src = document.createElement('span');
-    src.className = 'src';
-    src.textContent = line.src;
-    li.appendChild(src);
     frag.appendChild(li);
   });
 

@@ -34,10 +34,9 @@ function renderOperate() {
 function renderBanner() {
   var qso = ui.openQso;
   $('#modeName').textContent = qso ? 'QSO' : 'CQ';
-  var sub = qso ? 'with ' + (qso.call || '…') : 'not in a QSO';
-  if (ui.sending) sub += ' · sending';
+  var sub = qso ? (qso.call || '…') : '';
+  if (ui.sending) sub += (sub ? ' · sending' : 'sending');
   $('#modeSub').textContent = sub;
-  $('#actLabel').textContent = qso ? 'logs the QSO' : 'opens a QSO';
 }
 
 function renderStation() {

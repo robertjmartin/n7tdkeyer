@@ -14,11 +14,11 @@
       <b>N7TD</b><span class="brand-name">Logger</span><span class="tag">prototype</span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Screens">
-      <button type="button" class="tab" data-screen="operate">Operate <kbd>Alt&nbsp;1</kbd></button>
-      <button type="button" class="tab" data-screen="sessions">Sessions <kbd>Alt&nbsp;2</kbd></button>
-      <button type="button" class="tab" data-screen="log">Log <kbd>Alt&nbsp;3</kbd></button>
-      <button type="button" class="tab" data-screen="settings">Settings <kbd>Alt&nbsp;4</kbd></button>
-      <button type="button" class="tab" data-screen="diagnostics">Diagnostics <kbd>Alt&nbsp;5</kbd></button>
+      <button type="button" class="tab" data-screen="operate">Operate</button>
+      <button type="button" class="tab" data-screen="sessions">Sessions</button>
+      <button type="button" class="tab" data-screen="log">Log</button>
+      <button type="button" class="tab" data-screen="settings">Settings</button>
+      <button type="button" class="tab" data-screen="diagnostics">Diagnostics</button>
     </nav>
   </header>
 
@@ -36,15 +36,14 @@
       </div>
 
       <div class="operate" id="operateBody" hidden>
+        <div class="station" id="stationStrip"></div>
+
         <div class="banner">
           <div class="banner-left">
             <span class="mode" id="modeName">CQ</span>
-            <span class="mode-sub" id="modeSub">not in a QSO</span>
+            <span class="mode-sub" id="modeSub"></span>
           </div>
-          <span class="kb-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> <span id="actLabel">opens a QSO</span></span>
         </div>
-
-        <div class="station" id="stationStrip"></div>
 
         <div class="transcript-wrap" id="transcriptWrap">
           <ol class="transcript" id="transcript" aria-label="Transcript" aria-live="polite"></ol>
@@ -61,34 +60,15 @@
                  spellcheck="false" autocorrect="off" autocapitalize="characters" autocomplete="off">
           <button type="submit" class="btn" id="btnCommit">Enter</button>
         </form>
-
-        <p class="hint">
-          <kbd>Ctrl</kbd>+<kbd>Enter</kbd> open/log ·
-          <kbd>Shift</kbd>+<kbd>Enter</kbd> send ·
-          <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> note ·
-          <kbd>Ctrl</kbd>+<kbd>1</kbd>–<kbd>8</kbd> macros ·
-          <kbd>Esc</kbd> stop/clear ·
-          <kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>5</kbd> screens
-        </p>
       </div>
     </section>
 
     <!-- ============================ SESSIONS =========================== -->
     <section class="screen scroll" id="screen-sessions" data-screen="sessions" aria-label="Sessions">
-      <div class="screen-head">
-        <div>
-          <h1>Sessions</h1>
-          <p class="muted">One operating period at one location. Refs are chosen here and never edited — Operate and Log belong to the active session.</p>
-        </div>
-      </div>
-
       <div id="activeSession"></div>
 
       <form class="card" id="newSessionForm">
-        <div class="card-head">
-          <h2>New session</h2>
-          <span class="muted small">Starting one makes it active. The old session stays in the list.</span>
-        </div>
+        <div class="card-head"><h2>New session</h2></div>
         <div class="grid2">
           <label class="field"><span>My call</span>
             <input id="newMyCall" maxlength="12" spellcheck="false" autocomplete="off">
