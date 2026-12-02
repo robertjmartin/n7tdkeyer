@@ -58,6 +58,12 @@ function bindGlobalEvents() {
       input.value = upper;
       try { input.setSelectionRange(start, end); } catch (err) { /* ignore */ }
     }
+    /* RX/NT start time: the first keystroke of the line being typed. */
+    if (input.value.trim()) {
+      if (!ui.rxStartedAt) ui.rxStartedAt = nowIso();
+    } else {
+      ui.rxStartedAt = null;
+    }
   });
 
   $('#input').addEventListener('keydown', function (ev) {
@@ -82,6 +88,7 @@ function bindGlobalEvents() {
       if (!stopSend()) {
         $('#input').value = '';
       }
+      ui.rxStartedAt = null;
       resetPill();
       return;
     }
@@ -160,6 +167,12 @@ function bindGlobalEvents() {
         if (clean === upper) input.setSelectionRange(start, end);
         else input.setSelectionRange(clean.length, clean.length);
       } catch (err) { /* ignore */ }
+    }
+    /* A note written in the pane starts at its first keystroke. */
+    var paneLine = selectedLine();
+    if (paneLine && !paneLine.startedAt && input.value.trim() &&
+        !(ui.paneStarted && ui.paneStarted.id === paneLine.id)) {
+      ui.paneStarted = { id: paneLine.id, at: nowIso() };
     }
   });
 

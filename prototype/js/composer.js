@@ -62,14 +62,15 @@ function logQso() {
   }
 
   var now = nowIso();
+  var openedAt = opener.startedAt || now;
   var qso = {
     id: uid(),
     sessionId: session.id,
     call: d.call,
     rstSent: d.rstSent,
     rstRcvd: d.rstRcvd || '',
-    dateUtc: opener.ts.slice(0, 10),
-    timeOnUtc: compactTime(opener.ts),
+    dateUtc: openedAt.slice(0, 10),
+    timeOnUtc: compactTime(openedAt),
     timeOffUtc: compactTime(now),
     freqKhz: opener.freqKhz != null ? opener.freqKhz : db.settings.freqKhz,
     band: opener.band || db.settings.band,
@@ -120,7 +121,8 @@ function sendText(text, source) {
     id: uid(),
     sessionId: session.id,
     qsoId: null,
-    ts: nowIso(),
+    startedAt: null,
+    endedAt: null,
     dir: 'tx',
     src: source || 'typed',
     text: '',
@@ -141,7 +143,9 @@ function sendText(text, source) {
   var total = value.length;
   sending.timer = setInterval(function () {
     position += 1;
+    if (!line.startedAt) line.startedAt = nowIso();
     line.text = value.slice(0, position);
+    line.endedAt = nowIso();
     if (position >= total) {
       clearInterval(sending.timer);
       line.text = value;
@@ -183,6 +187,7 @@ function sendTyped() {
   }
   if (sendText(text, 'typed')) {
     input.value = '';
+    ui.rxStartedAt = null;
     resetPill();
     renderComposerOnly();
     focusInput();

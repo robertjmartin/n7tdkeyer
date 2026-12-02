@@ -10,11 +10,13 @@ function commitLine(dir, text, src) {
   var value = String(text == null ? '' : text).trim();
   if (!value) return null;
   if (dir === 'rx' || dir === 'nt' || src === 'typed') value = value.toUpperCase();
+  var endedAt = nowIso();
   var line = {
     id: uid(),
     sessionId: session.id,
     qsoId: null,
-    ts: nowIso(),
+    startedAt: dir === 'tx' ? endedAt : (ui.rxStartedAt || endedAt),
+    endedAt: endedAt,
     dir: dir,
     src: src || 'typed',
     text: value,
@@ -22,6 +24,7 @@ function commitLine(dir, text, src) {
     freqKhz: db.settings.freqKhz
   };
   db.lines.push(line);
+  ui.rxStartedAt = null;
   save();
   var input = $('#input');
   if (input) input.value = '';
@@ -89,7 +92,7 @@ function renderTranscript() {
 
     var ts = document.createElement('span');
     ts.className = 'ts';
-    ts.textContent = fmtTime(line.ts);
+    ts.textContent = fmtTime(line.startedAt);
     li.appendChild(ts);
 
     var text = document.createElement('span');

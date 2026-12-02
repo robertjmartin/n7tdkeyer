@@ -118,7 +118,7 @@ function parseRefs(text, fallbackType) {
 function source(line, opener) {
   return {
     lineId: line.id,
-    ts: line.ts,
+    ts: line.startedAt,
     dir: line.dir,
     opener: line.id === opener.id,
     label: line.id === opener.id ? 'the opening line' : null
@@ -142,7 +142,7 @@ function deriveQso(opener, after, session) {
   function collectRefs(line) {
     parseTheirRefs(line.text, myRefs).forEach(function (r) {
       if (refs.some(function (x) { return x.type === r.type && x.ref === r.ref; })) return;
-      refs.push({ type: r.type, ref: r.ref, lineId: line.id, ts: line.ts, dir: line.dir });
+      refs.push({ type: r.type, ref: r.ref, lineId: line.id, ts: line.startedAt, dir: line.dir });
     });
   }
 

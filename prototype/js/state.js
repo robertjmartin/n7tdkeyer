@@ -64,6 +64,8 @@ var ui = {
   follow: true,
   selectedLineId: null,
   paneLineId: null,
+  rxStartedAt: null,
+  paneStarted: null,
   editQsoId: null,
   deleteArm: null,
   exportAnyway: false,
@@ -107,7 +109,13 @@ function normalizeDb(raw) {
   if (Array.isArray(raw.sessions)) db.sessions = raw.sessions;
   if (Array.isArray(raw.qsos)) db.qsos = raw.qsos;
   if (Array.isArray(raw.lines)) {
-    db.lines = raw.lines.filter(function (l) { return l && l.dir !== 'notice'; });
+    db.lines = raw.lines.filter(function (l) { return l && l.dir !== 'notice'; }).map(function (l) {
+      /* Older lines carry one timestamp, `ts`; it becomes the start and end. */
+      if (l.startedAt === undefined) l.startedAt = l.ts || null;
+      if (l.endedAt === undefined) l.endedAt = l.ts || null;
+      delete l.ts;
+      return l;
+    });
   }
   if (raw.settings && typeof raw.settings === 'object') {
     db.settings = Object.assign(clone(DEFAULT_SETTINGS), raw.settings);

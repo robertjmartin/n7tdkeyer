@@ -68,7 +68,10 @@ function selectLine(id) {
   var line = findLineById(id);
   if (!line || line.sessionId !== session.id) return;
   if (pruneEmptyNotes(id)) save();
-  if (ui.selectedLineId !== id) ui.paneLineId = null;
+  if (ui.selectedLineId !== id) {
+    ui.paneLineId = null;
+    ui.paneStarted = null;
+  }
   ui.selectedLineId = id;
   ui.follow = false;
   renderTranscript();
@@ -134,6 +137,7 @@ function clearLineSelection() {
   if (pruneEmptyNotes(null)) save();
   ui.selectedLineId = null;
   ui.paneLineId = null;
+  ui.paneStarted = null;
   renderLinePane(true);
   renderTranscript();
   focusInput();
@@ -189,11 +193,14 @@ function renderLinePane(force) {
   if (isOpener) meta.push('QSO opener');
   else if (line.qsoId) meta.push('in QSO');
 
+  var started = line.startedAt ? fmtTime(line.startedAt) : '--:--:--';
+  var ended = line.endedAt ? fmtTime(line.endedAt) : '--:--:--';
+
   var head =
     '<div class="pane-head">' +
       '<div class="pane-who">' +
         '<span class="pane-dir" data-dir="' + esc(dir) + '">' + esc(dir) + '</span>' +
-        '<span class="pane-ts mono">' + esc(fmtTime(line.ts)) + ' UTC</span>' +
+        '<span class="pane-ts mono" title="Start → end">' + esc(started + ' → ' + ended) + ' UTC</span>' +
         '<span class="pane-meta">' + esc(meta.join(' · ')) + '</span>' +
       '</div>' +
       '<div class="row">' +
@@ -261,6 +268,14 @@ function saveLineEdit() {
     return;
   }
   line.text = value;
+  /* Timestamps record when the line happened, not when it was corrected, so
+   * an edit never moves them. Only a fresh note has none to keep: it starts
+   * at its first keystroke and ends when it is first saved. */
+  if (!line.startedAt) {
+    line.startedAt = (ui.paneStarted && ui.paneStarted.id === line.id) ? ui.paneStarted.at : nowIso();
+    ui.paneStarted = null;
+  }
+  if (!line.endedAt) line.endedAt = nowIso();
   line.editedAt = nowIso();
   save();
   renderTranscript();
@@ -337,7 +352,8 @@ function insertNoteAfterSelected() {
     id: uid(),
     sessionId: session.id,
     qsoId: line.qsoId || null,
-    ts: nowIso(),
+    startedAt: null,
+    endedAt: null,
     dir: 'nt',
     src: 'typed',
     text: '',

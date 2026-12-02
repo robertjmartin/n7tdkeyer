@@ -139,7 +139,7 @@
           var ao = a._order == null ? Number.MAX_SAFE_INTEGER : a._order;
           var bo = b._order == null ? Number.MAX_SAFE_INTEGER : b._order;
           if (ao !== bo) return ao - bo;
-          return String(a.ts || '').localeCompare(String(b.ts || ''));
+          return String(a.startedAt || '').localeCompare(String(b.startedAt || ''));
         });
         lines.forEach(function (line) { delete line._order; });
 
@@ -277,7 +277,7 @@
       lineDiff.changed.forEach(function (item) {
         var record = Object.assign({}, item.record, { _order: item.order });
         stores.lines.put(record);
-        outbox(stores.outbox, 'line', item.record.id, item.record.ts || changedAt, false);
+        outbox(stores.outbox, 'line', item.record.id, item.record.startedAt || changedAt, false);
       });
       lineDiff.removed.forEach(function (id) {
         stores.lines.delete(id);

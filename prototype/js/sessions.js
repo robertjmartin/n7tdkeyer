@@ -150,6 +150,7 @@ function startSession() {
   ui.openQso = null;
   ui.editQsoId = null;
   ui.exportAnyway = false;
+  ui.rxStartedAt = null;
   var input = $('#input');
   if (input) input.value = '';
   resetPill();
@@ -175,6 +176,7 @@ function enterSession(id) {
   ui.openQso = null;
   ui.editQsoId = null;
   ui.exportAnyway = false;
+  ui.rxStartedAt = null;
   var input = $('#input');
   if (input) input.value = '';
   resetPill();
