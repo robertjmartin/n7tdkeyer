@@ -209,10 +209,11 @@ Re-entering a session starts a fresh take rather than pretending to resume an ol
 
 ## Storage
 
-**IndexedDB via Dexie** for v1, behind a small repository interface (`getQso`, `putQso`, `listTranscript`, `search`, `exportSession`, `appendAudioChunk`). Stores: `sessions`, `qsos`, `lines`, `settings`, plus the sync bookkeeping — `outbox` (one row per changed record) and `meta` (`deviceId`, session, pull cursor, clock offset). Audio chunks live in their own database, not in the log's.
+**IndexedDB** for v1, behind a small repository in `prototype/js/repository.js` (`open`, `load`, `save(snapshot)`, `flush`). The working copy stays in memory; each save is diffed against the last write and only changed records are committed, all stores in one transaction, with one `outbox` row per changed syncable record. Stores: `sessions`, `qsos`, `lines`, `settings`, plus the sync bookkeeping — `outbox` (one row per changed record) and `meta` (`activeSessionId`, export timestamps and the diagnostic log in the prototype; `deviceId`, pull cursor and clock offset in v1). Audio chunks live in their own database, not in the log's.
 
 - Works in every target WebView with no special response headers, no WASM download, no origin-isolation requirements.
 - Volume is trivial: a heavy activation year is a few thousand QSOs and a few hundred thousand transcript lines — well within IndexedDB.
+- Local-only state lives in `meta` beside the sync bookkeeping: the active session id, per-session export timestamps, and the last 400 Diagnostics lines. None of it is a log record, none of it enters the outbox, and losing it costs a re-open or a re-export, not a QSO.
 - **Audio is the one thing that is not part of the log**, in two separate databases: `takes` (metadata, one row per take) and `audio` (chunks, keyed by take id and sequence). They can be deleted, pruned or evicted without touching a record, so storage pressure reaches recordings before it reaches transcripts, and a take is never in the outbox — audio produces no sync traffic at all. Chunk writes are handed to a worker: a slow or failed audio write must never hold a transcript write, and the two never share a transaction.
 - SQLite (WASM + OPFS, or Capacitor SQLite on Android) is the escape hatch if query complexity grows; the repository interface means it is a swap, not a rewrite.
 - Call `navigator.storage.persist()` on first run so the browser does not evict the log under storage pressure.
@@ -304,7 +305,7 @@ App-owned, per activity, editable without reflashing. Default POTA set — the S
 | F7 | `QRS PSE` | Slow down |
 | F8 | `PSE QSY <freq>` | Ask to move |
 
-Macro text supports tokens (`<call>`, `<mycall>`, `<ref>`, `<rst>`) resolved at send time, and prosigns (`<AR>`, `<SK>`, `<BT>`, `<KN>`). A macro is sent as one `> SEND <text>` line; the Keyer's 128-byte line buffer is the ceiling.
+Macro text supports tokens (`<call>`, `<mycall>`, `<ref>`, `<rst>`, `<freq>`) resolved at send time, and prosigns (`<AR>`, `<SK>`, `<BT>`, `<KN>`). The prototype resolves the five tokens but leaves prosign placeholders as typed text; expanding them belongs to the Keyer path. A macro is sent as one `> SEND <text>` line; the Keyer's 128-byte line buffer is the ceiling.
 
 ---
 

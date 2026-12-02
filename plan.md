@@ -22,6 +22,7 @@ An optional account syncs the log to a server, so the log survives a lost phone 
 | [`keyer_protocol.md`](keyer_protocol.md) | The serial contract: framing, commands, events | Touching either end of the cable |
 | [`keyerHW.md`](keyerHW.md) | Circuit, pin contract, timers, BOM, mechanical | Building or laying out the board |
 | [`keyerFW.md`](keyerFW.md) | Layers, HAL, portability rules, build targets, tests | Writing keyer code |
+| [`prototype/`](prototype/index.html) | Clickable prototype: plain HTML/CSS/JS with no build step. Sessions, transcript, QSO bar, Log, Settings and Diagnostics; Keyer and sync simulated | Seeing the interface before building it |
 
 Two rules keep the split honest:
 
@@ -59,6 +60,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 | --- | --- |
 | Logger stack | HTML / CSS / TypeScript core interface, single codebase |
 | Logger targets | Desktop browsers + Android; wrapped in a mobile app shell later |
+| Prototype stack | Plain HTML/CSS/JS with no build step and raw IndexedDB; a clickable design reference, distinct from the TypeScript app |
 | Local storage | Local-first, offline-complete — **the local log is the record, the server is a copy** |
 | Accounts | Optional in v1: email + password, one account per operator, no sharing |
 | Cloud sync | **V1 feature.** QSOs, sessions, transcript lines, and station settings sync to a server so the log survives a lost device and follows the operator. Never on the operating path — see [`sync.md`](sync.md) |
