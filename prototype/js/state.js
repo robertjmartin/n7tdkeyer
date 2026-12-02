@@ -1,0 +1,190 @@
+/* N7TD Logger — prototype defaults and local state.
+ * Settings, the in-memory working copy, the repository handle and
+ * session lookup. Repository.js loads first. */
+
+'use strict';
+
+var LEGACY_KEY = 'n7td-logger-prototype-v1';
+var SCREENS = ['operate', 'sessions', 'log', 'settings', 'diagnostics'];
+var MACRO_LABELS = ['CQ', '599 BK', 'TU QRZ', '73', 'QRL?', 'AGN?', 'QRS', 'QSY'];
+var DEFAULT_MACROS = {
+  POTA: [
+    'CQ POTA CQ POTA DE <mycall> <mycall> K',
+    '<call> 599 599 BK',
+    'TU 73 DE <mycall> QRZ',
+    'TU 73',
+    'QRL? QSY?',
+    'AGN? AGN?',
+    'QRS PSE',
+    'PSE QSY <freq>'
+  ],
+  SOTA: [
+    'CQ SOTA CQ SOTA DE <mycall> <mycall> K',
+    '<call> 599 <ref> BK',
+    'TU 73 DE <mycall> QRZ',
+    'TU 73',
+    'QRL? QSY?',
+    'AGN? AGN?',
+    'QRS PSE',
+    'PSE QSY <freq>'
+  ]
+};
+var DEFAULT_SETTINGS = {
+  myCall: 'N7TD',
+  band: '20m',
+  freqKhz: 14063,
+  wpm: 25,
+  iambic: 'B',
+  pitch: 700,
+  volume: 3,
+  sidetone: true,
+  keyerPort: 'usbserial-1420',
+  server: 'https://sync.n7td.app',
+  syncText: true,
+  syncCell: false,
+  qsoBg: '#f2ecdc',
+  txColor: '#1b4e97',
+  rxColor: '#125837',
+  ntColor: '#7b7361',
+  macros: DEFAULT_MACROS
+};
+
+var COLOR_KEYS = ['qsoBg', 'txColor', 'rxColor', 'ntColor'];
+var COLOR_VARS = { qsoBg: '--qso-bg', txColor: '--tx-text', rxColor: '--rx-text', ntColor: '--nt-text' };
+
+var repo = new window.LoggerRepository();
+var persistenceReady = false;
+var booted = false;
+var storageErrorShown = false;
+var db = freshDb();
+var ui = {
+  screen: 'sessions',
+  openQso: null,
+  sending: null,
+  follow: true,
+  editQsoId: null,
+  deleteArm: null,
+  exportAnyway: false,
+  toastTimer: null
+};
+
+repo.onError = function (err) {
+  if (storageErrorShown) return;
+  storageErrorShown = true;
+  console.error(err);
+  toast('Could not save to IndexedDB — the log is in memory for this session.');
+};
+
+function safeColor(value, fallback) {
+  return /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : fallback;
+}
+
+function applyTheme() {
+  var root = document.documentElement.style;
+  COLOR_KEYS.forEach(function (key) {
+    root.setProperty(COLOR_VARS[key], safeColor(db.settings && db.settings[key], DEFAULT_SETTINGS[key]));
+  });
+}
+
+function freshDb() {
+  return {
+    version: 1,
+    sessions: [],
+    qsos: [],
+    lines: [],
+    settings: clone(DEFAULT_SETTINGS),
+    activeSessionId: null,
+    exports: {},
+    diag: []
+  };
+}
+
+function normalizeDb(raw) {
+  var db = freshDb();
+  if (!raw || typeof raw !== 'object') return db;
+  if (Array.isArray(raw.sessions)) db.sessions = raw.sessions;
+  if (Array.isArray(raw.qsos)) db.qsos = raw.qsos;
+  if (Array.isArray(raw.lines)) {
+    db.lines = raw.lines.filter(function (l) { return l && l.dir !== 'notice'; });
+  }
+  if (raw.settings && typeof raw.settings === 'object') {
+    db.settings = Object.assign(clone(DEFAULT_SETTINGS), raw.settings);
+    db.settings.macros = Object.assign(clone(DEFAULT_MACROS), raw.settings.macros || {});
+    COLOR_KEYS.forEach(function (key) {
+      db.settings[key] = safeColor(db.settings[key], DEFAULT_SETTINGS[key]);
+    });
+    ['POTA', 'SOTA'].forEach(function (activity) {
+      var list = Array.isArray(db.settings.macros[activity]) ? db.settings.macros[activity] : clone(DEFAULT_MACROS[activity]);
+      while (list.length < 8) list.push('');
+      db.settings.macros[activity] = list.slice(0, 8);
+    });
+  }
+  db.activeSessionId = raw.activeSessionId || null;
+  db.exports = raw.exports && typeof raw.exports === 'object' ? raw.exports : {};
+  db.diag = Array.isArray(raw.diag) ? raw.diag.slice(-400) : [];
+  return db;
+}
+
+function readLegacyDb() {
+  try {
+    var raw = localStorage.getItem(LEGACY_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (err) {
+    return null;
+  }
+}
+
+function clearLegacyDb() {
+  try { localStorage.removeItem(LEGACY_KEY); } catch (err) { /* ignore */ }
+}
+
+function save() {
+  if (!booted || !persistenceReady) return;
+  repo.save(db).catch(function () { /* reported through repo.onError */ });
+}
+
+function toast(message) {
+  var el = $('#toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(ui.toastTimer);
+  ui.toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+}
+
+function activeSession() {
+  if (!db.activeSessionId) return null;
+  for (var i = 0; i < db.sessions.length; i++) {
+    var s = db.sessions[i];
+    if (s.id === db.activeSessionId && !s.deletedAt) return s;
+  }
+  return null;
+}
+
+function sessionById(id) {
+  for (var i = 0; i < db.sessions.length; i++) {
+    if (db.sessions[i].id === id && !db.sessions[i].deletedAt) return db.sessions[i];
+  }
+  return null;
+}
+
+function sessionLines(id) {
+  return db.lines.filter(function (l) { return l.sessionId === id; });
+}
+
+function sessionQsos(id) {
+  return db.qsos.filter(function (q) { return q.sessionId === id && !q.deletedAt; });
+}
+
+function sessionTitle(session) {
+  if (session.myRefs && session.myRefs.length) {
+    return session.myRefs.map(function (r) { return r.ref; }).join(' · ');
+  }
+  return 'Chase session';
+}
+
+function exportLabel(id) {
+  var at = db.exports[id];
+  return at ? 'Exported ' + fmtStarted(at) : 'No export yet';
+}

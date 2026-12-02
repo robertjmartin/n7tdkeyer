@@ -13,7 +13,7 @@
   --tx: #1f5fb8;
   --rx: #18764a;
   --nt: #817a69;
-  /* transcript colours — overridden from Settings by app.js */
+  /* transcript colours — overridden from Settings by state.js */
   --qso-bg: #f2ecdc;
   --tx-text: #1b4e97;
   --rx-text: #125837;
