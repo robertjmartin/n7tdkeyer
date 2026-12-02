@@ -2,6 +2,7 @@
 //
 // Nothing in this file knows which MCU it is running on — the Arduino core
 // calls setup()/loop(), and every pin and timer lives behind hal/.
+#include <Arduino.h>
 #include "core/events.h"
 #include "core/keyer.h"
 #include "core/protocol.h"
