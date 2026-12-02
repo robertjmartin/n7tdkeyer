@@ -73,7 +73,9 @@ function renderTranscript() {
     var opener = line.opener || (ui.openQso && ui.openQso.openerId === line.id);
     var group = groups[i];
     li.className = 'line dir-' + line.dir;
+    li.dataset.lineId = line.id;
     if (opener) li.classList.add('is-opener');
+    if (line.id === ui.selectedLineId) li.classList.add('is-selected');
     if (group) {
       li.classList.add('in-qso');
       if (i === 0 || groups[i - 1] !== group) li.classList.add('qso-start');

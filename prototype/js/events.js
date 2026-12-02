@@ -16,6 +16,22 @@ function bindGlobalEvents() {
   });
 
   document.addEventListener('keydown', function (ev) {
+    if (ui.screen === 'operate' && activeSession()) {
+      if (ev.key === 'Escape' && ui.selectedLineId) {
+        ev.preventDefault();
+        clearLineSelection();
+        return;
+      }
+      if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') &&
+          !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+        var tag = (ev.target && ev.target.tagName ? ev.target.tagName : '').toLowerCase();
+        if (tag !== 'textarea' && tag !== 'select') {
+          ev.preventDefault();
+          stepSelection(ev.key === 'ArrowUp' ? -1 : 1);
+          return;
+        }
+      }
+    }
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
       var map = { Digit1: 'operate', Digit2: 'sessions', Digit3: 'log', Digit4: 'settings', Digit5: 'diagnostics' };
       if (map[ev.code]) {
@@ -95,7 +111,7 @@ function bindGlobalEvents() {
   });
 
   $('#operateBody').addEventListener('click', function (ev) {
-    if (ev.target.closest('button, a, input, select, textarea, form')) return;
+    if (ev.target.closest('.line, #linePane, button, a, input, select, textarea, form')) return;
     var selection = window.getSelection();
     if (selection && String(selection).length) return;
     focusInput();
@@ -109,6 +125,69 @@ function bindGlobalEvents() {
       go('settings');
       setTimeout(function () { $('#acctEmail').focus(); }, 30);
     }
+  });
+
+  $('#transcript').addEventListener('click', function (ev) {
+    var li = ev.target.closest('.line');
+    if (li && li.dataset.lineId) selectLine(li.dataset.lineId);
+  });
+
+  $('#linePane').addEventListener('click', function (ev) {
+    var button = ev.target.closest('[data-action]');
+    if (!button) return;
+    var action = button.dataset.action;
+    if (action === 'line-close') clearLineSelection();
+    if (action === 'line-save') saveLineEdit();
+    if (action === 'line-delete') deleteSelectedLine();
+    if (action === 'line-to-tx') convertSelectedToTx();
+    if (action === 'line-add-qso') addSelectedToPreviousQso();
+    if (action === 'line-remove-qso') removeSelectedFromQso();
+    if (action === 'line-make-opener') convertSelectedToQsoStart();
+    if (action === 'line-note-after') insertNoteAfterSelected();
+  });
+
+  $('#linePane').addEventListener('input', function (ev) {
+    var input = ev.target;
+    if (input.id !== 'lineText') return;
+    var start = input.selectionStart;
+    var end = input.selectionEnd;
+    var upper = input.value.toUpperCase();
+    /* Transcript lines are one line each — paste with breaks collapses. */
+    var clean = upper.replace(/[\r\n]+/g, ' ');
+    if (clean !== input.value) {
+      input.value = clean;
+      try {
+        if (clean === upper) input.setSelectionRange(start, end);
+        else input.setSelectionRange(clean.length, clean.length);
+      } catch (err) { /* ignore */ }
+    }
+  });
+
+  $('#linePane').addEventListener('keydown', function (ev) {
+    if (ev.target.id !== 'lineText') return;
+    /* Enter saves; Shift+Enter is not a break — nothing here is multi-line. */
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      saveLineEdit();
+      return;
+    }
+    if ((ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') ||
+        ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+
+    var input = ev.target;
+    var line = selectedLine();
+    /* Unsaved text: the arrows belong to the caret, not to navigation. */
+    if (line && input.value.trim().toUpperCase() !== String(line.text || '').toUpperCase()) return;
+    if (input.selectionStart !== input.selectionEnd) return;
+    /* One line of text: the arrows always step through the log, like a list.
+     * Multi-line notes keep the arrows for the caret until its edge. */
+    var singleLine = input.value.indexOf('\n') === -1;
+    var atEdge = ev.key === 'ArrowUp'
+      ? input.selectionStart === 0
+      : input.selectionStart === input.value.length;
+    if (!singleLine && !atEdge) return;
+    ev.preventDefault();
+    stepSelection(ev.key === 'ArrowUp' ? -1 : 1);
   });
 
   $('#transcript').addEventListener('scroll', function () {

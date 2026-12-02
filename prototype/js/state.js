@@ -62,6 +62,8 @@ var ui = {
   openQso: null,
   sending: null,
   follow: true,
+  selectedLineId: null,
+  paneLineId: null,
   editQsoId: null,
   deleteArm: null,
   exportAnyway: false,

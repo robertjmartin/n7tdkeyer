@@ -29,6 +29,7 @@ function renderOperate() {
   renderQsoBar();
   renderMacros();
   updateComposer();
+  renderLinePane();
 }
 
 function renderBanner() {
@@ -146,7 +147,7 @@ function noteLength(text) {
 }
 
 function focusInput() {
-  if (!activeSession() || ui.screen !== 'operate') return;
+  if (!activeSession() || ui.screen !== 'operate' || ui.selectedLineId) return;
   var input = $('#input');
   if (input) input.focus({ preventScroll: true });
 }
