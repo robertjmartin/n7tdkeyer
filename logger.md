@@ -2,7 +2,7 @@
 
 The Logger is the browser/Android application. This file covers what the app *is*: its operating states, session audio, data model, storage, export, activity rules, and macros.
 
-Screen layout and keybindings are in [`loggerUI.md`](loggerUI.md). Everything that crosses the USB cable is in [`keyer_protocol.md`](keyer_protocol.md). Project scope and decisions are in [`plan.md`](plan.md).
+Screen layout and keybindings are in [`loggerUI.md`](loggerUI.md). Everything that crosses the USB cable is in [`keyer_protocol_v2.md`](keyer_protocol_v2.md). Project scope and decisions are in [`plan.md`](plan.md).
 
 ---
 
@@ -60,7 +60,7 @@ type AudioSpan = {
 Characteristics:
 
 - Lines are never rewritten once committed, and correcting one does not change that: a correction is a new record carrying `revises`, resolved at read time (see [Corrections](#corrections)). `AGN?` and repeats are their own lines — they are part of the record, not an edit.
-- **`audio` is a pointer into one take, not a timestamp.** `take` names the recording and `from`/`to` are milliseconds from that take's first sample: the first and last keystroke on a typed line, or the first and last Keyer `TX` event on a paddle, macro or keyed line — what actually went out. A take id with an offset is self-contained, which is what makes stopping and restarting the recorder free: a new take is a new id and its own zero, and no earlier line is rebased or renumbered. The wall-clock `ts` is unchanged and is what sync compares; offsets never leave the device.
+- **`audio` is a pointer into one take, not a timestamp.** `take` names the recording and `from`/`to` are milliseconds from that take's first sample: the first and last keystroke on a typed line, or the first and last Keyer `TXAPP`/`TXKEY` event on a paddle, macro or keyed line — what actually went out. A take id with an offset is self-contained, which is what makes stopping and restarting the recorder free: a new take is a new id and its own zero, and no earlier line is rebased or renumbered. The wall-clock `ts` is unchanged and is what sync compares; offsets never leave the device.
 - **`NT` lines carry no `audio`.** A note is the operator's own annotation — a ref read off a spot, a name — not something that was heard or sent, so it has nothing in the audio to point at. Pointing a note at the moment it was typed would invite the reader to play audio that cannot explain it.
 - A TX line is written when the text is queued, with `queued` holding the whole string, and `text` grows by one token each time the Keyer reports that token keyed. The difference is what the UI draws grey: a send that is stopped, pre-empted by the paddle, or cut off by an unplugged port leaves `text` at exactly what went out. `queued` is kept so the transcript can still show what was intended, but only `text` is parsed for derived fields — a report that never left the keyer is not a report sent.
 - `dir: 'nt'` is the operator's own note — a ref read off a spot, where the other station says he is, a name. It is parsed like an RX line for the derived fields but is never transmitted, never counted as a report sent, and never opens a QSO. Notes live in the session and in the transcript sidecar; ADIF stays clean.
@@ -68,7 +68,7 @@ Characteristics:
 - When `Log QSO` fires, the lines since `Start QSO` are linked to the new QSO id. Nothing is copied or moved.
 - Because the log is append-only with UUIDs, sync merges without renumbering and a transcript line is never rewritten on another device.
 
-`src: 'paddle'` and `'keyed'` both come from the Keyer's `TX` events; the app maps `PADDLE` to `paddle` and `APP` to `keyed`. See [`keyer_protocol.md`](keyer_protocol.md).
+`src: 'paddle'` and `'keyed'` both come from the Keyer, which reports paddle text and app sends with different opcodes: `TXKEY` is a paddle character, `TXAPP` a token of a send. See [`keyer_protocol_v2.md`](keyer_protocol_v2.md).
 
 ### Corrections
 
@@ -187,7 +187,7 @@ An activation can run four hours, and an operator eats, answers a phone call, an
 
 Re-entering a session starts a fresh take rather than pretending to resume an old one. The log is one story across takes; the audio is several. Nothing is lost by that: a line's `audio` span says exactly which take and where, so playback and export never have to guess.
 
-**Format.** Opus, 8 kHz mono, 8–12 kbps. CW sits at 400–1000 Hz, so narrowband loses nothing audible that matters, and the envelope survives: a 25 WPM dot is about 48 ms against 10 ms Opus frames. Thirty minutes is roughly 2 MB, a four-hour activation about 14 MB.
+**Format.** Opus, 8 kHz mono, 8–10 kbps. CW sits at 400–1000 Hz, so narrowband loses nothing audible that matters, and the envelope survives: a 25 WPM dot is about 48 ms against 10 ms Opus frames. Thirty minutes is roughly 2 MB, a four-hour activation about 14–18 MB.
 
 **Capture.** `getUserMedia` with `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false`. This is not a preference: the browser's speech processing treats a keyed tone as noise, gating the gaps between elements and pumping the level, which destroys exactly the rhythm the recording exists to preserve. The stream feeds `MediaRecorder` with `audioBitsPerSecond` as a hint; whatever was actually negotiated is stored in `audio.mimeType` and `audio.sampleRate`, so playback and export read the truth rather than the request.
 
@@ -305,7 +305,7 @@ App-owned, per activity, editable without reflashing. Default POTA set — the S
 | F7 | `QRS PSE` | Slow down |
 | F8 | `PSE QSY <freq>` | Ask to move |
 
-Macro text supports tokens (`<call>`, `<mycall>`, `<ref>`, `<rst>`, `<freq>`) resolved at send time, and prosigns (`<AR>`, `<SK>`, `<BT>`, `<KN>`). The prototype resolves the five tokens but leaves prosign placeholders as typed text; expanding them belongs to the Keyer path. A macro is sent as one `> SEND <text>` line; the Keyer's 128-byte line buffer is the ceiling.
+Macro text supports tokens (`<call>`, `<mycall>`, `<ref>`, `<rst>`, `<freq>`) resolved at send time, and prosigns (`<AR>`, `<SK>`, `<BT>`, `<KN>`, `<BK>`). The prototype resolves the five tokens but leaves prosign placeholders as typed text; expanding them belongs to the Keyer path. A macro is sent as one `SEND` frame; 119 tokens is the ceiling, so a longer macro is split into several sends.
 
 ---
 

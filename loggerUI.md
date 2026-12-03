@@ -4,7 +4,7 @@ The Operate screen is used for about 90% of the time, outdoors, with one hand on
 
 **Keyboard first, always.** Every operating action is a key press on **one text field**. The operator never tabs between fields, never reaches for the screen, and never touches a mouse — with a Bluetooth keyboard on an iPhone exactly as on a desktop. Touch and mouse work, but they are never required and never the intended path.
 
-Data model, storage, and export are in [`logger.md`](logger.md). Keyer wire behaviour is in [`keyer_protocol.md`](keyer_protocol.md).
+Data model, storage, and export are in [`logger.md`](logger.md). Keyer wire behaviour is in [`keyer_protocol_v2.md`](keyer_protocol_v2.md).
 
 ---
 
@@ -240,7 +240,7 @@ Changes apply immediately; there is no Save button, because there is no modal in
 - **Station**: my call, band, frequency in kHz. My call is the default for the next session; an open session keeps the call it started with. Activity and refs are not here: they belong to the session, are chosen on the Sessions screen when it starts, and are never edited afterwards. The ref format hint (`K-1234, VE-5678` / `W7A/PE-001`) lives in that form, next to the field it constrains.
 - **Transcript colours**: four colour pickers — QSO background, TX text, RX text, NT text — shown with their hex values, applied live through CSS custom properties, and stored with the other settings. `Reset to defaults` restores `#F2ECDC` / `#1B4E97` / `#125837` / `#7B7361`. A change affects presentation only: the text, direction, and QSO membership of a line are never altered.
 - **Keyer**: port (a list, including `none (typing only)`), iambic mode A/B, speed (5–50 WPM), pitch (400–1000 Hz), volume (1–5), sidetone on/off. Volume is PWM duty at the keyer, so it is a real level, not a mute. Every change is pushed to the Keyer when it is connected.
-- **Macros per activity**: eight inputs, labelled `F1`–`F8`, live-applied as they are typed. Tokens `<call> <mycall> <ref> <rst> <freq>` are resolved at send time; `<call>` is `?` until a call is known and `<rst>` falls back to the `5NN`/`599` default. A macro goes out as one `SEND` line, so 128 bytes is the ceiling.
+- **Macros per activity**: eight inputs, labelled `F1`–`F8`, live-applied as they are typed. Tokens `<call> <mycall> <ref> <rst> <freq>` are resolved at send time; `<call>` is `?` until a call is known and `<rst>` falls back to the `5NN`/`599` default. A macro goes out as one `SEND` frame, so 119 tokens is the ceiling.
 
 ---
 
@@ -249,14 +249,14 @@ Changes apply immediately; there is no Save button, because there is no modal in
 The connection is visible at all times in the station strip, because a silent keyer must never be mistaken for a slow one:
 
 - **Disconnected** — no port, or the adapter is unavailable on this platform (see the capability matrix in [`plan.md`](plan.md)).
-- **Connecting** — port open, waiting for `< READY` or answering `ID?`, with a 2 s retry.
+- **Connecting** — port open, waiting for `READY` or answering `ID`, with a 2 s retry.
 - **Ready** — `ID` seen; speed, mode, sidetone, and volume pushed to the Keyer so the device matches the app rather than remembering stale settings.
 - **Sending** — a `SEND` is in flight; `Esc` is armed.
-- **Error** — the last line was an `ERR`; the raw text is shown in Diagnostics, not in the Operate screen.
+- **Error** — the last frame was an `ERR`; the raw frame is shown in Diagnostics, not in the Operate screen.
 
 Sending while disconnected is refused with a visible notice rather than silently typed into the transcript as if it went out. The Keyer cell itself is a button: clicking it connects or disconnects, and its tooltip names the port and the state.
 
-- **Paddle always wins.** Paddle input during an app-initiated send aborts that send and hands control to the paddle (standard keyer practice — an operator grabbing the paddle must never have to wait). The Keyer reports this as `< ABORT PADDLE`, and the app surfaces it rather than silently dropping the buffer.
+- **Paddle always wins.** Paddle input during an app-initiated send aborts that send and hands control to the paddle (standard keyer practice — an operator grabbing the paddle must never have to wait). The Keyer reports this as an `ABORT` with reason `0`, and the app surfaces it rather than silently dropping the buffer.
 
 ---
 
@@ -285,8 +285,8 @@ Sync is background, so it gets one small line in the station strip and nothing e
 
 A raw line monitor with direction prefixes and a timestamp per line, plus the port name, baud, framing, and Keyer state. It exists because the first bring-up of any serial device fails silently: without it, "the keyer doesn't work" is unfalsifiable.
 
-- **Hand commands**: the box at the bottom sends a raw line and prints the reply — `ID?`, `PING`, `CFG?`, `SPD n` (5–50, rejected otherwise), `STOP`, `SEND <text>`. An unrecognised line comes back as `ERR UNKNOWN_CMD`, exactly as the Keyer would answer it.
-- It is also the loopback test: send `ID?` by hand, watch `< ID ...` come back, then `SEND TEST` and watch `TX` events arrive while the radio is on a dummy load. The monitor keeps a capped buffer (roughly 400 lines) so a long session cannot grow without bound, and `Clear` empties it.
+- **Hand commands**: the box at the bottom takes a frame by name and prints the reply — `ID`, `PING`, `CFG_GET`, `SPD 25` (1–255; only `0` is refused), `STOP`, `SEND <text>`. An opcode the Keyer does not know comes back as `ERR UNKNOWN_OP`, exactly as the device would answer it.
+- It is also the loopback test: send `ID` by hand, watch `ID 1 1` come back, then `SEND TEST` and watch `TXAPP` events arrive while the radio is on a dummy load. The monitor keeps a capped buffer (roughly 400 lines) so a long session cannot grow without bound, and `Clear` empties it.
 - **Sync events are written into the same monitor** as italic notes: last push and pull, counts, device id, clock offset, and any record a conflict or a validation error dropped. "My other device is missing a QSO" has to be answerable without a debugger.
 - `Connect` / `Disconnect` sits in the Diagnostics header, mirroring the station-strip cell.
 
@@ -314,9 +314,9 @@ Deliberately left out, so the single-field model stays small:
 
 - **No audio at all.** There is no recording, playback bar, review cursor, correction editor, audio cell, or audio export, and a transcript line carries no `audio` span. The [Session audio](#session-audio) section is the design to build against, not a description of the prototype.
 - **Sync is a placeholder.** `Create account` and `Sign in` only toast; there is no server call, outbox drain, restore marker, or Diagnostics sync result. The local `outbox` is written by the repository but nothing reads it yet.
-- **The Keyer is simulated.** Connect and disconnect only flip a setting; a send is an app timer. There is no WebSerial adapter. A send fills the transcript one character at a time at the WPM setting and stops cleanly, which exercises the transcript and QSO bar but not the wire protocol, the token events, or the 128-byte `SEND` limit. There is no paddle input and no `Alt`+`P` / `Alt`+`K` aid; the station-strip Keyer cell, the Settings port list and the Diagnostics `Connect` button all drive the same simulated port.
+- **The Keyer is simulated.** Connect and disconnect only flip a setting; a send is an app timer. There is no WebSerial adapter. A send fills the transcript one character at a time at the WPM setting and stops cleanly, which exercises the transcript and QSO bar but not the wire protocol, the token events, or the `SEND` limit — the prototype speaks the deprecated line protocol, not the binary frames in [`keyer_protocol_v2.md`](keyer_protocol_v2.md). There is no paddle input and no `Alt`+`P` / `Alt`+`K` aid; the station-strip Keyer cell, the Settings port list and the Diagnostics `Connect` button all drive the same simulated port.
 - **No action row and no notice lines.** `Start QSO` / `Log QSO`, `Stop` and `Clear` are absent; `Ctrl`+`Enter`, `Esc` and the composer cover the same actions. Opening a QSO, logging it, and stopping a send are toasts only — the prototype never writes the italic notice lines this spec calls for.
 - **Exports are separate downloads, with no import.** ADIF (one file per my ref) and the transcript sidecar download individually; there is no `.zip`, no audio download, and no sidecar import. Ref lint runs only on the Log's `Export ADIF` button, not on the Sessions `Export`, so that path can download a bad ref without warning. The ADIF writer emits `MODE` as stored (`CW`) and does not implement the `MODE` / `SUBMODE` resolution table.
 - **Post-hoc edit covers state and grid**, but there are still no `NAME` / `QTH` fields, and the Log has no state or grid column.
-- **No macro prosigns.** The five tokens `<call> <mycall> <ref> <rst> <freq>` resolve, but `<AR>`, `<SK>`, `<BT>` and `<KN>` are left as typed text instead of being expanded for the Keyer.
+- **No macro prosigns.** The five tokens `<call> <mycall> <ref> <rst> <freq>` resolve, but `<AR>`, `<SK>`, `<BT>`, `<KN>` and `<BK>` are left as typed text instead of being expanded for the Keyer.
 - **Diagnostics is local.** It seeds `ID` and `READY`, answers `ID?`, `PING`, `CFG?`, `SPD`, `STOP` and `SEND` from app state, and keeps the last 400 lines in `meta`; there is no serial port behind it. Export timestamps and the active session id sit in the same local `meta` record.

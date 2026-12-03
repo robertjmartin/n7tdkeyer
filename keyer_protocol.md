@@ -1,6 +1,6 @@
 # N7TD Keyer — serial protocol (v1)
 
-This is the only document that defines wire behaviour. The app and the firmware both link here and neither restates it.
+**Deprecated — never published, never deployed.** The wire is the published protocol, version `0x01`, in [`keyer_protocol_v2.md`](keyer_protocol_v2.md); this file is kept only as the record of the line protocol it replaced.
 
 App-side data model: [`logger.md`](logger.md). Firmware: [`keyerFW.md`](keyerFW.md). Circuit: [`keyerHW.md`](keyerHW.md).
 

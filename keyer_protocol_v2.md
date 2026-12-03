@@ -1,8 +1,17 @@
-# N7TD Keyer — serial protocol (v2, draft)
+# N7TD Keyer — serial protocol
 
-This is a draft replacement for [`keyer_protocol.md`](keyer_protocol.md). It keeps
-everything v1 says about *when* things happen and changes only *how they are
-encoded*: one byte per opcode, one byte per argument, one byte per token.
+This is the first published version of the protocol, so `READY` and `ID` report
+version `0x01`. The line protocol in [`keyer_protocol.md`](keyer_protocol.md) was
+never published or deployed and is deprecated; it is kept only as a record. The
+`_v2` in this file's name marks the second revision of the document, not a
+second wire version.
+
+It keeps the line protocol's model of *when* things happen — text is queued,
+keyed a token at a time, and reported as it goes — and changes *how they are
+encoded*: one byte per opcode, one byte per argument, one byte per token. Three
+behaviours are new rather than re-encoded: sends carry an id and queue instead
+of one being in flight, `FSPD` adds Farnsworth spacing, and `PADDLE_PREEMPT`
+can be turned off.
 
 App-side data model: [`logger.md`](logger.md). Firmware: [`keyerFW.md`](keyerFW.md).
 Circuit: [`keyerHW.md`](keyerHW.md).
@@ -11,12 +20,12 @@ Circuit: [`keyerHW.md`](keyerHW.md).
 
 ## Why binary
 
-v1 spends variable-width decimal text on every field:
+The line protocol spends variable-width decimal text on every field:
 
-| v1 | bytes | v2 | bytes |
+| line protocol | bytes | frame | bytes |
 | --- | --- | --- | --- |
 | `<TX 17 K APP` | 12 | `7E 90 04 00 11 4B 00 xx` | 8 |
-| `<CFG SPD 25 MODE B SIDE on TONE 600 VOL 3 MUTE off` | 51 | `7E 83 06 19 01 05 3C 03 FF xx` | 10 |
+| `<CFG SPD 25 MODE B SIDE on TONE 600 VOL 3 MUTE off` | 50 | `7E 83 06 19 01 05 3C 03 FF xx` | 10 |
 | seq `17` | 2 | seq `0x11` | 1 |
 | `<AR>` in a `SEND` | 4 | `0x01` | 1 |
 | `< DONE` | 6 | `rem 0` on the last `TXAPP` | 0 |
@@ -52,9 +61,8 @@ margin, not throughput.
 - **`0x7E` start marker.** Every frame begins with it and nothing else does; it
   is the frame's only delimiter. `LEN` says where the payload ends, so there is
   no terminator and no byte stuffing.
-- **`LEN` ≤ 120.** 124 bytes on the wire at most, which still fits the Keyer's
-  128-byte receive buffer with one frame in it. `0` is legal for opcodes that
-  take no argument.
+- **`LEN` ≤ 120.** 124 bytes on the wire at most, which is exactly the Keyer's
+  124-byte frame buffer. `0` is legal for opcodes that take no argument.
 - **`CRC8` is mandatory.** Every frame carries one: CRC-8/ATM (poly `0x07`,
   init `0x00`, no reflection, no final XOR) over `OP`, `LEN` and the payload,
   not over the start marker. There is no checksum-off mode — a frame whose CRC
@@ -79,9 +87,9 @@ margin, not throughput.
 It is the first byte on the wire, in front of `OP`, once per frame:
 
 ```
- 7E | 02 | 00 | 2A            7E | 81 | 01 | 02 | 7B
+ 7E | 02 | 00 | 2A            7E | 81 | 02 | 01 | 01 | E3
  ^                             ^
- marker of ID                  marker of "ID v2", one byte after the CRC above
+ marker of ID                  marker of the ID reply, one byte after the CRC above
 ```
 
 It is not part of `OP`, it is not counted by `LEN`, and it is not covered by the
@@ -93,10 +101,11 @@ separator of the previous one. A marker that arrives while the receiver is
 already hunting is just another marker, so an idle line that wanders into `7E`,
 or a `7E 7E` pair, costs nothing.
 
-The marker is **not** reserved inside a payload. A `SEND` of `~` puts `7E` in the
-payload, and any CRC byte may be `7E`. That is safe because the receiver only
-looks for a marker while hunting: once it has read `OP` and `LEN` it counts
-bytes without inspecting them, so a payload `7E` is just another payload byte.
+The marker is **not** reserved inside a payload: any CRC byte may be `7E`, and
+so may a payload byte in a frame that is already corrupt. That is safe because
+the receiver only looks for a marker while hunting: once it has read `OP` and
+`LEN` it counts bytes without inspecting them, so a payload `7E` is just another
+payload byte.
 
 **Why have it at all?** Without a marker the receiver must assume the first
 byte it sees is an opcode, and that assumption is false after boot, after a line
@@ -121,12 +130,14 @@ read `LEN` bytes, read `CRC8`. A frame is only dispatched after the CRC
 matches. Everything before the first marker is discarded, which is how boot and
 reconnect alignment solve themselves.
 
-On a bad CRC, an unknown opcode, or a `LEN` over 120, the frame is discarded and
-the machine returns to hunting for `0x7E`, resuming at the next unread byte.
-A corrupted `LEN` can swallow the following frame's bytes, so recovery is
-"next frame, not this one"; the app does not retry `SEND` automatically (the
-line simply stays grey), and only retries the commands that are idempotent
-(`ID`, `CFG?`, the settings).
+On a bad CRC, or a `LEN` over 120, the frame is discarded **silently** — the
+bytes that would name the opcode cannot be trusted, so there is nothing to
+answer — and the machine returns to hunting for `0x7E`, resuming at the next
+unread byte. An unknown opcode is different: the frame is well formed, so it is
+answered `ERR UNKNOWN_OP` and otherwise ignored. A corrupted `LEN` can swallow
+the following frame's bytes, so recovery is "next frame, not this one"; the app
+does not retry `SEND` automatically (the line simply stays grey), and only
+retries the commands that are idempotent (`ID`, `CFG_GET`, the settings).
 
 Because a payload can hold `0x7E` itself, a resync may land on one rather than on
 a real boundary. The frame that follows is then junk, which the CRC rejects, and
@@ -135,9 +146,12 @@ odds as any other one-in-256 corruption and is corrected by the next marker. So
 the cost of a corrupted frame is the frames already lost, never a frame that is
 believed but wrong.
 
-The Keyer counts consecutive bad frames and, after three, stays quiet until it
-sees a valid frame again — a stream of garbage must not turn into a stream of
-error replies.
+The receiver counts consecutive frames it had to discard. Discards are already
+silent; after three in a row it stops answering even the frames it can read, so
+an unrecognised opcode draws no `UNKNOWN_OP` until a frame passes the CRC and is
+executed, which clears the count. A stream of garbage must not turn into a
+stream of error replies, and a command that cannot be trusted must not key
+anything.
 
 ---
 
@@ -156,31 +170,34 @@ both directions: the same table encodes a `SEND` payload and decodes a `TXAPP`,
 | `0x04` | `<KN>` |
 | `0x05` | `<BK>` |
 | `0x06–0x1F` | reserved for further prosigns |
-| `0x20–0x7E` | that literal ASCII character |
+| `0x20` | invalid — a space is `0x00` |
+| `0x21–0x7E` | that literal ASCII character |
 | `0x7F–0xFF` | invalid |
 
 The split is ASCII's own: `0x00–0x1F` are the control codes, so they hold the
-symbols, and every printable code stays a character. That is why the symbols sit
-in the control band rather than at `0x80` and up — the high half of the table
-reads as an extended character set and buys nothing here, since far fewer than
-31 prosigns exist. It also keeps every payload byte 7-bit ASCII (only the CRC
-can set the high bit), so a hex dump of a `SEND` still reads as the text it is.
+symbols, and every printable code but `0x20` stays a character. That is why the
+symbols sit in the control band rather than at `0x80` and up — the high half of
+the table reads as an extended character set and buys nothing here, since far
+fewer than 31 prosigns exist. It also keeps every payload byte 7-bit ASCII (only
+the CRC can set the high bit), so a hex dump of a `SEND` still reads as the text
+it is.
 `<BK>` is not an official prosign; it is here because operators ask for it, and
 in this encoding it costs one byte.
 
 Because a prosign is a symbol and not spelling, `<AR>` is `0x01` on the wire and
-never the four bytes `<AR>`. Nothing printable is syntax any more, so `<` and
-`>` are ordinary characters that a send can carry — v1 could not key them at
-all, since `<` opened a prosign.
+never the four bytes `<AR>`. Nothing printable is syntax any more: a `<` is an
+ordinary character byte like any other, which the Keyer carries in a payload and
+then refuses for want of a pattern. That is still an improvement on v1, where
+`<` opened a prosign and swallowed whatever followed it.
 
 ---
 
 ## Opcodes
 
 Reserved ranges are not to be reused: `0x00` is invalid, `0x04–0x0F`,
-`0x1C–0x1F`, `0x22–0x2F`, `0x85–0x8F`, `0x94–0x9F` and `0xA1–0xFF` are future
-expansion, and a firmware that does not know an opcode replies `UNKNOWN_OP`
-and otherwise ignores it.
+`0x1C–0x1F`, `0x22–0x2F`, `0x30–0x7F`, `0x85–0x8F`, `0x94–0x9F` and
+`0xA1–0xFF` are future expansion, and a firmware that does not know an opcode
+replies `UNKNOWN_OP` and otherwise ignores it.
 
 ### Commands (app → Keyer)
 
@@ -222,7 +239,7 @@ outside a declared range is `BAD_ARG` and changes nothing.
 
 #### `PADDLE_PREEMPT`
 
-On by default, and the default is what v1 does: a paddle press during a send
+On by default, and the default is what the line protocol does: a paddle press during a send
 aborts it, finishing the mark already on the air. Cleared, the paddles are
 **inert while a send is in progress**: a contact does nothing — no pre-empt, no
 `TXKEY`, no `TXMUTED`, no element memory carried across the send, and a paddle
@@ -289,30 +306,34 @@ on.
 
 `u8 id`, then `LEN - 1` token bytes from the table in [Tokens](#tokens), no
 terminator, no NUL. The app uppercases first, so lowercase never reaches the
-wire. Every token byte must be `0x00–0x05` or `0x20–0x7E`; an undefined symbol,
-`0x7F`, or anything above it is `BAD_ARG` and the whole `SEND` is refused — a
-half-keyed line is worse than a refused one. A printable the firmware has no
-pattern for is refused the same way; the pattern table is v1's
-`A–Z 0–9 .,?/-()=+:_"'@` plus `<` and `>`.
+wire. Every token byte must be `0x00–0x05` or `0x21–0x7E`; an undefined
+prosign, a space sent as `0x20`, `0x7F`, or anything above it is `BAD_ARG` and
+the whole `SEND` is refused — a half-keyed line is worse than a refused one. A
+printable the firmware has no pattern for is refused the same way; the pattern
+table is v1's `A–Z 0–9 .,?/-()=+:_"'@`, and `<`, `>` and `~` are among the
+printables that have none.
 
 `id` is the app's handle on the send, `0x00–0xFF`. The app takes the next id it
 is not already using — usually a counter that wraps — so no send is given an id
 that is still queued or on the air. A `SEND` whose id is in use is `ID_IN_USE`
 and is refused; the app renumbers and retries once.
 
-Sends **queue**. The Keyer holds them in one buffer of fixed bytes, keys them in
-submission order one at a time, and charges each send its token count plus a
-byte or two of bookkeeping. Capacity is therefore in **bytes, not sends**: a
-queue sized for eight full-length sends holds around fifty short ones, and short
-ones are the shape real traffic takes — Enter pressed early, then the rest of
-the line typed on top of it, every press its own send. A `SEND` that does not
+Sends **queue**. The Keyer holds them in one buffer of 512 fixed bytes, keys
+them in submission order one at a time, and charges each send its token count
+plus a byte or two of bookkeeping. A queued send starts three gap units after
+the previous send's last element — the letter gap, in the Farnsworth gap unit
+when `FSPD` is set — so two presses queued back to back do not run together.
+Capacity is therefore in **bytes, not sends**: 512 bytes holds four full-length
+sends, or around twenty-five short ones, and short ones are the shape real
+traffic takes — Enter pressed early, then the rest of the line typed on top of
+it, every press its own send. A `SEND` that does not
 fit is `NO_SPACE`, and the app waits for a completion before trying again. An id
 is free again the moment its send is finished — the `TXAPP` with `rem 0`, or an
 `ABORT` — so the next send may reuse it.
 
 That also means the app should not size its id allocation from the number of
 sends it might queue: a wrapping counter is enough, and `ID_IN_USE` is the one
-case that makes it pick again. A kilobyte of queue makes 256 tiny sends
+case that makes it pick again. 512 bytes of queue makes 256 tiny sends
 possible in principle, but the queue drains a token every 600 ms or so at 20
 WPM, far faster than a human presses Enter, so reaching the id wall means the
 app stopped handling completions, not that it queued too much.
@@ -331,7 +352,7 @@ is `BAD_ARG`, since nothing would key and no completion could be reported.
 | Code | Name | Payload | Meaning |
 | --- | --- | --- | --- |
 | `0x80` | `READY` | `u8` version | Boot complete |
-| `0x81` | `ID` | `u8` version | Reply to `ID` |
+| `0x81` | `ID` | `u8` version, `u8` fw | Reply to `ID` |
 | `0x82` | `PONG` | — | Reply to `PING` |
 | `0x83` | `CFG` | `u8` wpm, `u8` mode, `u8` flags, `u8` tone/10, `u8` vol, `u8` fspd | Current config; `flags` bit 0 sidetone, bit 1 mute, bit 2 pre-empt; `fspd` `FF` = off |
 | `0x84` | `SPD` | `u8` wpm | Speed changed |
@@ -341,23 +362,36 @@ is `BAD_ARG`, since nothing would key and no completion could be reported.
 | `0x93` | `ABORT` | `u8` id, `u8` reason | Send `id` ended early |
 | `0xA0` | `ERR` | `u8` code, `u8` detail | Command refused |
 
-- **`READY` / `ID`** carry one version byte, `2` for this draft. Firmware and
-  protocol ship together, so one number covers both and fits in a byte without
-  a parse. The device name is gone from the wire — it is fixed hardware, and
-  the app never used it.
+- **`READY`** carries one version byte, `1` for this version. **`ID`** carries
+  that byte and then the firmware build number. The protocol byte is what the
+  app refuses on: a build it cannot speak is disconnected, not guessed at. The
+  build number is what an operator reports — the device name is gone from the
+  wire, because it is fixed hardware and the app never used it, but "which
+  firmware is this?" has to be answerable without a UPDI adapter. `fw` is a
+  build counter, `1` for the first published build, not a semantic version
+  string; it needs only a byte because it has to be unique per release, nothing
+  more. The line protocol it replaced was never released, so it has no number on
+  the wire and `1` is the first version an app can ever see.
 - **`CFG` flags**: bit 0 sidetone, bit 1 mute, bit 2 `PADDLE_PREEMPT` (set by
   default), bits 3–7 zero. Mode is its own byte rather than a bit so it reads
   the same as the mode opcodes: `0` = A, `1` = B. Tone is in tens of hertz like
   `TONE`, so the app multiplies by 10 and nothing on the wire has a byte order.
   `fspd` is the Farnsworth speed in whole wpm, `FF` for off, and it is the last
-  byte so every field before it keeps its offset. The whole config is persisted,
-  so a Keyer left with pre-empt off or `FSPD` set comes back that way.
+  byte so every field before it keeps its offset. The Keyer holds the config in
+  RAM only: `begin()` starts from the defaults and the app writes its saved
+  settings after every `READY`/`ID`, so a Keyer is configured by the logger on
+  each connect and `CFG_GET` is a read-back of what it actually holds. Nothing
+  is written to EEPROM — there is no 100k-cycle NVM behind a settings slider,
+  and no stored copy on the device that can drift from the app's own settings.
 - **`TXAPP`** is four bytes, fixed: `id`, `seq`, `token`, and `rem`, the number
   of tokens still to be keyed after this one in that send. `rem 0` is the last
   token, so a send is over when a frame with its `id` says nothing follows —
   there is no separate `DONE`. `seq` and `rem` are positions inside one send, so
   several sends can be outstanding without the app losing track of which line a
   token belongs to.
+- **`SPD`** acknowledges an `SPD` command and carries the speed the Keyer now
+  holds, so the app reads the setting back from the device rather than trusting
+  what it wrote.
 - **`TXKEY` / `TXMUTED`** carry the token and nothing else. Paddle text has no
   position in a `SEND`, so there is no `seq` to send, and the two opcodes are
   what v1's `src` byte used to say.
@@ -367,11 +401,15 @@ is `BAD_ARG`, since nothing would key and no completion could be reported.
   send can carry. Stopping or a paddle pre-empt empties the queue, so it emits
   one `ABORT` per queued send in queue order, the one on the air first. Reason
   `2` covers a single send: the one whose tokens could not be keyed.
-- **`ERR` code**: `0x01` `NO_SPACE`, `0x02` `TOO_LONG`, `0x03` `UNKNOWN_OP`,
-  `0x04` `BAD_ARG`, `0x05` `BAD_FRAME`, `0x06` `BAD_LENGTH`, `0x07` `ID_IN_USE`.
-  `detail` is the opcode being refused, or `0x00` when the frame had no
-  trustworthy opcode (bad CRC, over-long length). For `ID_IN_USE` the detail is
-  `SEND`, and the id is the one the app just sent.
+- **`ERR` code**: `0x01` `NO_SPACE`, `0x03` `UNKNOWN_OP`, `0x04` `BAD_ARG`,
+  `0x06` `BAD_LENGTH`, `0x07` `ID_IN_USE`. Two numbers are retired rather than
+  reassigned, so that nothing after them moves: `0x02` `TOO_LONG`, because `LEN`
+  caps a payload at 120 bytes and a longer frame is discarded before there is
+  anything to answer, and `0x05`, because a frame whose CRC cannot be trusted is
+  discarded the same way. `detail` is the opcode being refused, which is always
+  trustworthy here — a frame that gets an answer at all passed the CRC. No send
+  id is carried: commands are answered one at a time, so the app already knows
+  which `SEND` a `NO_SPACE` or `ID_IN_USE` belongs to.
 
 #### Token codes
 
@@ -398,10 +436,11 @@ Checksums below are computed with the CRC above, so they can be pasted into a
 loopback test.
 
 ```
-Keyer → app   7E 80 01 02 10               READY v2
+Keyer → app   7E 80 01 01 19               READY, protocol 1
 app → Keyer   7E 02 00 2A                  ID
-Keyer → app   7E 81 01 02 7B               ID v2
+Keyer → app   7E 81 02 01 01 E3            ID protocol 1, firmware build 1
 app → Keyer   7E 10 01 19 F8               SPD 25
+Keyer → app   7E 84 01 19 FA               SPD 25
 app → Keyer   7E 20 12 00 43 51 00 50 4F   SEND id 0 "CQ POTA DE N7TD K"
                  54 41 00 44 45 00 4E 37
                  54 44 00 4B 9F
@@ -417,10 +456,12 @@ Keyer → app   7E 90 04 01 03 00 01 51      TXAPP id 1 seq 3 SPACE rem 1
 Keyer → app   7E 90 04 01 04 4B 00 8C      TXAPP id 1 seq 4 'K' rem 0
 ```
 
-A prosign is one byte, and `<` is only a character now:
+A prosign is one byte, and `<` is a character rather than the opening of one —
+with no pattern, so it is refused:
 
 ```
 app → Keyer   7E 20 02 00 3C AC            SEND id 0 "<"
+Keyer → app   7E A0 02 04 20 9D            ERR BAD_ARG SEND
 app → Keyer   7E 20 03 00 4B 01 95         SEND id 0 "K<AR>"
 app → Keyer   7E 20 02 00 05 03            SEND id 0 "<BK>"
 ```
@@ -436,10 +477,9 @@ app → Keyer   7E 12 00 7D                     MODE_B
 app → Keyer   7E 13 00 68                     SIDE_ON
 app → Keyer   7E 17 01 3C 15                  TONE 600
 app → Keyer   7E 16 00 29                     MUTE_OFF
-Keyer → app   7E 84 01 19 FA                  SPD 25
 app → Keyer   7E 1A 00 D5                     PADDLE_PREEMPT_OFF
 app → Keyer   7E 1B 01 0F 76                  FSPD 15
-Keyer → app   7E 83 06 19 01 03 3C 03 0F EF   flags 03, Farnsworth 15
+Keyer → app   7E 83 06 19 01 01 3C 03 0F C3   flags 01, Farnsworth 15
 ```
 
 Paddle, then a muted paddle:
@@ -471,7 +511,7 @@ Keyer → app   7E A0 02 07 20 A2            ERR ID_IN_USE SEND
 
 ---
 
-## What stays from v1
+## What stays from the line protocol
 
 Everything that is about behaviour rather than encoding, unchanged:
 
