@@ -205,8 +205,9 @@
           <label class="field"><span>Port</span>
             <select id="sPort">
               <option value="">none (typing only)</option>
-              <option value="usbserial-1420">usbserial-1420</option>
-              <option value="/dev/ttyUSB0">/dev/ttyUSB0</option>
+              <option value="__usb">USB serial — choose on connect</option>
+              <option value="usbserial-1420">simulated · usbserial-1420</option>
+              <option value="/dev/ttyUSB0">simulated · /dev/ttyUSB0</option>
             </select>
           </label>
           <div class="field"><span>Iambic mode</span>
@@ -258,6 +259,8 @@
 <script src="js/util.js"></script>
 <script src="js/repository.js"></script>
 <script src="js/state.js"></script>
+<script src="js/serial.js"></script>
+<script src="js/keyerlink.js"></script>
 <script src="js/parse.js"></script>
 <script src="js/export.js"></script>
 <script src="js/operate.js"></script>

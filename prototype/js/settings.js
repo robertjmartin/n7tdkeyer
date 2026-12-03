@@ -55,7 +55,16 @@ function renderSettings() {
   });
   $('#sModeA').classList.toggle('is-on', s.iambic === 'A');
   $('#sModeB').classList.toggle('is-on', s.iambic === 'B');
-  $('#keyerBadge').textContent = s.keyerPort ? 'simulated · ' + s.keyerPort : 'typing only';
+  $('#keyerBadge').textContent = keyerBadgeText();
+}
+
+function keyerBadgeText() {
+  if (!db.settings.keyerPort) return 'typing only';
+  var kind = db.settings.keyerPort === USB_PORT ? 'usb' : 'simulated';
+  if (keyer.state === 'ready') return kind + ' · ready';
+  if (keyer.state === 'opening') return kind + ' · connecting';
+  if (keyer.state === 'error') return kind + ' · ' + (keyer.note || 'error');
+  return kind + ' · not connected';
 }
 
 function bindSettings() {
@@ -76,43 +85,51 @@ function bindSettings() {
     }
   });
   $('#sPort').addEventListener('change', function (ev) {
+    /* Read the pick first: disconnecting the old port repaints Settings, and
+     * that repaint writes the stored port — the old one — back into the
+     * select, so reading it afterwards would undo the choice. */
+    var picked = ev.target.value;
     if (ui.sending) stopSend();
-    db.settings.keyerPort = ev.target.value;
+    keyerDisconnect();
+    db.settings.keyerPort = picked;
     save();
+    keyerConnect();
     renderSettings();
-    diag('>', db.settings.keyerPort ? 'KEYER CONNECT ' + db.settings.keyerPort : 'KEYER DISCONNECT');
   });
   $('#sModeA').addEventListener('click', function () {
     db.settings.iambic = 'A';
     save();
     renderSettings();
-    diag('>', 'MODE A');
+    keyerSetting('MODE A');
   });
   $('#sModeB').addEventListener('click', function () {
     db.settings.iambic = 'B';
     save();
     renderSettings();
-    diag('>', 'MODE B');
+    keyerSetting('MODE B');
   });
   $('#sWpm').addEventListener('input', function (ev) {
     db.settings.wpm = Number(ev.target.value);
     save();
     $('#sWpmVal').textContent = db.settings.wpm + ' WPM';
-    diag('>', 'SPD ' + db.settings.wpm);
+    keyerSetting('SPD ' + db.settings.wpm);
   });
   $('#sPitch').addEventListener('input', function (ev) {
     db.settings.pitch = Number(ev.target.value);
     save();
     $('#sPitchVal').textContent = db.settings.pitch + ' Hz';
+    keyerSetting('TONE ' + db.settings.pitch);
   });
   $('#sVol').addEventListener('input', function (ev) {
     db.settings.volume = Number(ev.target.value);
     save();
     $('#sVolVal').textContent = db.settings.volume + ' / 5';
+    keyerSetting('VOL ' + db.settings.volume);
   });
   $('#sSide').addEventListener('change', function (ev) {
     db.settings.sidetone = ev.target.checked;
     save();
+    keyerSetting('SIDE ' + (db.settings.sidetone ? 'on' : 'off'));
   });
   $('#sSyncText').addEventListener('change', function (ev) {
     db.settings.syncText = ev.target.checked;

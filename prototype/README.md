@@ -103,3 +103,39 @@ type in the real page before you take the screenshot.
 `--no-sandbox` is only needed where Chromium's sandbox is unavailable (common on
 VMs and in containers); try without it first. Screenshots are files on the VM;
 copy them back with `scp` if you want to view them locally.
+
+## The Keyer link
+
+The Keyer is a real serial link, not a stand-in. `js/serial.js` is the only
+place that touches `navigator.serial`; `js/keyerlink.js` speaks
+[`keyer_protocol.md`](../keyer_protocol.md) over it, and the wire format exists
+in exactly those two files and the firmware's `core/`. The simulated adapter
+answers the same commands with the same event grammar as
+`core/protocol.cpp`, so the page works and its parser is exercised without
+hardware.
+
+- **Settings → Keyer → Port.** `USB serial — choose on connect` opens the
+  browser's port picker; `simulated · …` is the hardware-free adapter.
+- **Connect** from the Keyer chip on Operate or the button on Diagnostics.
+- **WebSerial** needs Chromium (Chrome, Edge, Opera) on a secure origin —
+  `localhost` counts. Firefox, Safari and iOS cannot open the port; typing, the
+  log and exports are unaffected.
+- **Opening the Nano's port resets it**, so the app waits for `READY` and
+  retries `ID?` every 2 s before reporting no answer. That is the Rev A
+  property in [`plan.md`](../plan.md), not a fault.
+- **Every command and event appears in the Diagnostics monitor**, so a loopback
+  or a real contact can be read back line by line.
+
+What lands in the transcript is what actually went out: a queued line is grey,
+each `TX` event inks one more token, `DONE` completes it, and an `ABORT` (stop,
+paddle pre-emption, pulled cable) leaves the confirmed prefix with the rest
+grey. Paddle characters arrive as `TX 0 … PADDLE` with no `SEND` behind them
+and are collected into their own line; a 400 ms to 2 s pause between
+characters is the only evidence of a word gap, and a longer one ends the line.
+
+To exercise the link headlessly, select `simulated · usbserial-1420` in the
+port picker and connect, then drive the page over the DevTools endpoint:
+`Runtime.evaluate` can set `#sPort` and dispatch `change`, click
+`[data-action="keyer"]`, send with `Shift+Enter`, and read `#diagLog`,
+`#transcript` and `db.lines`. The paddle path is fed the same way, with
+`keyerLine('< TX 0 K PADDLE')`.

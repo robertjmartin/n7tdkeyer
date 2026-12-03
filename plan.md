@@ -22,7 +22,7 @@ An optional account syncs the log to a server, so the log survives a lost phone 
 | [`keyer_protocol.md`](keyer_protocol.md) | The serial contract: framing, commands, events | Touching either end of the cable |
 | [`keyerHW.md`](keyerHW.md) | Circuit, pin contract, timers, BOM, mechanical | Building or laying out the board |
 | [`keyerFW.md`](keyerFW.md) | Layers, HAL, portability rules, build targets, tests | Writing keyer code |
-| [`prototype/`](prototype/index.html) | Clickable prototype: plain HTML/CSS/JS with no build step. Sessions, transcript, QSO bar, Log, Settings and Diagnostics; Keyer and sync simulated | Seeing the interface before building it |
+| [`prototype/`](prototype/index.html) | Clickable prototype: plain HTML/CSS/JS with no build step. Sessions, transcript, QSO bar, Log, Settings and Diagnostics; the Keyer over WebSerial (or a simulated adapter behind the same interface), sync simulated | Seeing the interface before building it |
 
 Two rules keep the split honest:
 

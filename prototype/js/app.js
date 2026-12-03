@@ -30,7 +30,6 @@ function finishBoot() {
   booted = true;
   buildMacroEditors();
   bindGlobalEvents();
-  bootDiag();
   go(ui.screen);
   renderSettings();
   renderDiagnostics();

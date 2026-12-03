@@ -321,8 +321,10 @@ function convertSelectedToTx() {
     toast('A send is already in flight.');
     return;
   }
-  if (!db.settings.keyerPort) {
-    toast('Keyer is disconnected — choose a port in Settings.');
+  if (!keyerConnected()) {
+    toast(keyer.state === 'opening'
+      ? 'The Keyer is still connecting.'
+      : 'Keyer is disconnected — choose a port in Settings.');
     return;
   }
   if (!sendText(value, line.src || 'typed')) return;

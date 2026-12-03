@@ -46,12 +46,18 @@ function renderStation() {
   var refs = session.myRefs && session.myRefs.length
     ? session.myRefs.map(function (r) { return r.ref; }).join(' · ')
     : 'Chase';
-  var keyerOn = !!db.settings.keyerPort;
-  var state = ui.sending ? 'sending' : (keyerOn ? 'ready' : 'off');
-  var keyerText = ui.sending ? 'Sending' : (keyerOn ? 'Ready' : 'Disconnected');
-  var keyerTitle = keyerOn
-    ? 'Simulated Keyer on ' + db.settings.keyerPort + ' — click to disconnect'
-    : 'Keyer disconnected — click to connect the simulated port';
+  var state = keyerChipState();
+  var keyerText = 'Disconnected';
+  if (state === 'sending') keyerText = 'Sending';
+  else if (state === 'ready') keyerText = 'Ready';
+  else if (state === 'error') keyerText = 'Error';
+  else if (keyer.state === 'opening') keyerText = 'Connecting';
+  var keyerTitle = keyer.adapter
+    ? keyer.adapter.label + ' — click to disconnect'
+    : state === 'error'
+      ? (keyer.note || 'Keyer error') + ' — click to retry'
+      : 'Keyer disconnected — click to connect the port in Settings';
+  var keyerSub = state === 'ready' ? db.settings.wpm + ' WPM' : '';
 
   $('#stationStrip').innerHTML =
     '<div class="stat"><label>Call</label><b>' + esc(session.myCall) + '</b></div>' +
@@ -60,7 +66,7 @@ function renderStation() {
     '<div class="stat"><label>Freq</label><b>' + esc((db.settings.freqKhz / 1000).toFixed(3)) + '</b></div>' +
     '<button type="button" class="chip" data-action="keyer" data-state="' + state + '" title="' + esc(keyerTitle) + '">' +
       '<span class="dot"></span><span class="ks-value">Keyer ' + keyerText + '</span>' +
-      '<span class="ks-sub">' + (keyerOn ? esc(db.settings.wpm + ' WPM') : '') + '</span>' +
+      '<span class="ks-sub">' + esc(keyerSub) + '</span>' +
     '</button>' +
     '<button type="button" class="chip" data-action="sync" data-state="off" title="No account — sync is a placeholder in this prototype">' +
       '<span class="dot"></span><span class="ks-value">Sync</span><span class="ks-sub">Sign in</span>' +
@@ -140,10 +146,6 @@ function updateComposer() {
   if (!input) return;
   input.placeholder = ui.openQso ? 'Type what you hear…' : 'Type call + your report (559)…';
   resetPill();
-}
-
-function noteLength(text) {
-  return String(text || '').length;
 }
 
 function focusInput() {

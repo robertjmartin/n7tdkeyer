@@ -100,81 +100,65 @@ function logQso() {
   toast('Logged ' + qso.call);
 }
 
+/* The whole text is written into the transcript grey the moment it queues, and
+ * each TX event from the Keyer inks one more token black — the screen then
+ * says this went out, not this was typed and handed over. */
 function sendText(text, source) {
   var session = activeSession();
   if (!session) {
     toast('No session — enter one on Sessions.');
     return false;
   }
-  var value = String(text == null ? '' : text).trim();
+  var value = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().toUpperCase();
   if (!value) return false;
-  if (!db.settings.keyerPort) {
-    toast('Keyer is disconnected — choose a port in Settings.');
+  if (!keyerConnected()) {
+    toast(keyer.state === 'opening'
+      ? 'The Keyer is still connecting.'
+      : 'Keyer is disconnected — choose a port in Settings.');
     return false;
   }
   if (ui.sending) {
     toast('A send is already in flight.');
     return false;
   }
+  if (!keyerCanSend(value)) {
+    toast('That text has a character the Keyer cannot send.');
+    return false;
+  }
 
-  var line = {
-    id: uid(),
-    sessionId: session.id,
-    qsoId: null,
-    startedAt: null,
-    endedAt: null,
-    dir: 'tx',
-    src: source || 'typed',
-    text: '',
-    queued: value,
-    band: db.settings.band,
-    freqKhz: db.settings.freqKhz
-  };
-  db.lines.push(line);
-  var sending = { lineId: line.id, timer: null };
-  ui.sending = sending;
+  /* A macro over the line limit is split, and each split SEND is its own
+   * transcript line, so two commands read as two lines. */
+  var items = keyerChunks(value).map(function (chunk) {
+    var line = {
+      id: uid(),
+      sessionId: session.id,
+      qsoId: null,
+      startedAt: null,
+      endedAt: null,
+      dir: 'tx',
+      src: source || 'typed',
+      text: '',
+      queued: chunk,
+      band: db.settings.band,
+      freqKhz: db.settings.freqKhz
+    };
+    db.lines.push(line);
+    return { lineId: line.id, text: chunk };
+  });
+  if (!items.length) return false;
+
   save();
   renderTranscript();
   renderStation();
   renderBanner();
-
-  var interval = Math.max(14, Math.round(1200 / Math.max(5, Number(db.settings.wpm) || 25)));
-  var position = 0;
-  var total = value.length;
-  sending.timer = setInterval(function () {
-    position += 1;
-    if (!line.startedAt) line.startedAt = nowIso();
-    line.text = value.slice(0, position);
-    line.endedAt = nowIso();
-    if (position >= total) {
-      clearInterval(sending.timer);
-      line.text = value;
-      ui.sending = null;
-      save();
-    }
-    renderTranscript();
-    renderStation();
-    renderBanner();
-    renderQsoBar();
-  }, interval);
+  keyerEnqueue(items);
   return true;
 }
 
 function stopSend() {
   if (!ui.sending) return false;
-  clearInterval(ui.sending.timer);
-  var line = null;
-  for (var i = 0; i < db.lines.length; i++) {
-    if (db.lines[i].id === ui.sending.lineId) { line = db.lines[i]; break; }
-  }
-  ui.sending = null;
-  var remaining = line ? Math.max(0, noteLength(line.queued) - noteLength(line.text)) : 0;
-  save();
-  if (remaining) {
-    toast(remaining + ' character' + (remaining === 1 ? '' : 's') + ' not sent.');
-  }
+  keyerStopSend();
   renderOperate();
-  focusInput();
   return true;
 }
 
@@ -235,18 +219,26 @@ function sendMacro(index) {
 }
 
 function toggleKeyer() {
+  if (keyer.adapter) {
+    keyerDisconnect();
+    focusInput();
+    toast('Keyer disconnected — typing still works.');
+    return;
+  }
   if (ui.sending) {
     toast('Stop the send before changing the Keyer.');
     return;
   }
-  db.settings.keyerPort = db.settings.keyerPort ? '' : 'usbserial-1420';
-  save();
-  diag('>', db.settings.keyerPort ? 'KEYER CONNECT ' + db.settings.keyerPort : 'KEYER DISCONNECT');
-  renderStation();
-  if (ui.screen === 'settings') renderSettings();
-  if (ui.screen === 'diagnostics') renderDiagnostics();
+  if (!db.settings.keyerPort) {
+    go('settings');
+    setTimeout(function () {
+      var select = $('#sPort');
+      if (select) select.focus();
+    }, 30);
+    return;
+  }
+  keyerConnect();
   focusInput();
-  toast(db.settings.keyerPort ? 'Simulated Keyer connected.' : 'Keyer disconnected — typing still works.');
 }
 
 function commitRx() {
