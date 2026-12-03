@@ -117,6 +117,10 @@ hardware.
 - **Settings → Keyer → Port.** `USB serial — choose on connect` opens the
   browser's port picker; `simulated · …` is the hardware-free adapter.
 - **Connect** from the Keyer chip on Operate or the button on Diagnostics.
+- **Paddle Mute** in the top row (`Ctrl-M`) keeps the paddle quiet by hand,
+  whatever the fields say. The button is filled while the operator's mute is
+  on and tinted while typing is the reason, so the paddle's state never has to
+  be guessed at.
 - **WebSerial** needs Chromium (Chrome, Edge, Opera) on a secure origin —
   `localhost` counts. Firefox, Safari and iOS cannot open the port; typing, the
   log and exports are unaffected.
@@ -133,9 +137,19 @@ grey. Paddle characters arrive as `TX 0 … PADDLE` with no `SEND` behind them
 and are collected into their own line; a 400 ms to 2 s pause between
 characters is the only evidence of a word gap, and a longer one ends the line.
 
+Typing mutes the paddle. While the composer holds text (or a transcript line
+has an unsaved edit) the app sends `MUTE on`: the firmware keeps reading the dit
+and dah contacts and decoding them, but the radio is never keyed and a host
+send is never pre-empted. Each swallowed character still comes back as
+`TX 0 … MUTEPADDLE`, so the monitor shows what was ignored and the operator gets
+one line about it instead of silently losing presses. The line going quiet
+sends `MUTE off`; `CFG?` reports the state. The manual mute is independent:
+it holds through an empty composer, is re-sent after a Keyer reboot, and a
+paddle press still reports as `MUTEPADDLE`.
+
 To exercise the link headlessly, select `simulated · usbserial-1420` in the
 port picker and connect, then drive the page over the DevTools endpoint:
 `Runtime.evaluate` can set `#sPort` and dispatch `change`, click
 `[data-action="keyer"]`, send with `Shift+Enter`, and read `#diagLog`,
 `#transcript` and `db.lines`. The paddle path is fed the same way, with
-`keyerLine('< TX 0 K PADDLE')`.
+`keyerLine('< TX 0 K PADDLE')` and, muted, `keyerLine('< TX 0 K MUTEPADDLE')`.

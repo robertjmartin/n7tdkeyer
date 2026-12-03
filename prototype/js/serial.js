@@ -184,6 +184,7 @@
     this._side = true;
     this._tone = 600;
     this._vol = 3;
+    this._mute = false;
   }
 
   SimulatedAdapter.prototype.open = function () {
@@ -253,7 +254,8 @@
 
   SimulatedAdapter.prototype._cfg = function () {
     return '< CFG SPD ' + this._wpm + ' MODE ' + this._mode + ' SIDE ' +
-      (this._side ? 'on' : 'off') + ' TONE ' + this._tone + ' VOL ' + this._vol;
+      (this._side ? 'on' : 'off') + ' TONE ' + this._tone + ' VOL ' + this._vol +
+      ' MUTE ' + (this._mute ? 'on' : 'off');
   };
 
   SimulatedAdapter.prototype.write = function (line) {
@@ -293,6 +295,12 @@
         return Promise.resolve();
       }
       self._side = arg === 'on';
+    } else if (name === 'MUTE') {
+      if (arg !== 'on' && arg !== 'off') {
+        self._emit('< ERR BAD_ARG MUTE');
+        return Promise.resolve();
+      }
+      self._mute = arg === 'on';
     } else if (name === 'TONE') {
       var tone = Number(arg);
       if (!/^\d{1,5}$/.test(arg) || !(tone >= 400 && tone <= 1000)) {

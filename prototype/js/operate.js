@@ -149,6 +149,7 @@ function updateComposer() {
 }
 
 function focusInput() {
+  keyerMuteTyping();
   if (!activeSession() || ui.screen !== 'operate' || ui.selectedLineId) return;
   var input = $('#input');
   if (input) input.focus({ preventScroll: true });

@@ -10,12 +10,19 @@ function bindGlobalEvents() {
     if (tab) go(tab.dataset.screen);
   });
 
+  $('#btnPaddleMute').addEventListener('click', function () { togglePaddleMute(); });
+
   document.addEventListener('click', function (ev) {
     var goto = ev.target.closest('[data-go]');
     if (goto) go(goto.dataset.go);
   });
 
   document.addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.code === 'KeyM') {
+      ev.preventDefault();
+      togglePaddleMute();
+      return;
+    }
     if (ui.screen === 'operate' && activeSession()) {
       if (ev.key === 'Escape' && ui.selectedLineId) {
         ev.preventDefault();
@@ -64,6 +71,7 @@ function bindGlobalEvents() {
     } else {
       ui.rxStartedAt = null;
     }
+    keyerMuteTyping();
   });
 
   $('#input').addEventListener('keydown', function (ev) {
@@ -90,6 +98,7 @@ function bindGlobalEvents() {
       }
       ui.rxStartedAt = null;
       resetPill();
+      keyerMuteTyping();
       return;
     }
     if (modifier && /^[1-8]$/.test(key)) {
@@ -174,6 +183,7 @@ function bindGlobalEvents() {
         !(ui.paneStarted && ui.paneStarted.id === paneLine.id)) {
       ui.paneStarted = { id: paneLine.id, at: nowIso() };
     }
+    keyerMuteTyping();
   });
 
   $('#linePane').addEventListener('keydown', function (ev) {

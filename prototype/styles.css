@@ -105,6 +105,20 @@ p { margin: .35rem 0; }
 .tab:hover { background: rgba(255,255,255,.1); color: #fff; }
 .tab.is-on { background: #f7f4e9; color: var(--ink); }
 
+.manual-mute {
+  margin-left: auto;
+  border: 1px solid rgba(255,255,255,.3);
+  background: transparent;
+  color: rgba(247,244,233,.78);
+  padding: .38rem .62rem;
+  border-radius: .4rem;
+  font-size: .8rem;
+}
+.manual-mute:hover { border-color: #f7f4e9; color: #fff; }
+/* Pressed: the operator muted the paddle by hand. Auto: typing muted it. */
+.manual-mute[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+.manual-mute[data-auto="true"] { background: rgba(163,45,34,.55); border-color: rgba(247,244,233,.3); color: #fff; }
+
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* ---------------------------------- screens -------------------------------- */

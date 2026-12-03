@@ -32,6 +32,9 @@ var keyer = {
   queue: [],      // [{ lineId, text }] waiting behind the one in flight
   current: null,  // { lineId, text, tokens, confirmed }
   synced: false,  // settings written for this connection
+  mute: false,    // the paddle is muted right now (see keyerMuteTyping)
+  muteManual: false, // the operator muted it themselves (Paddle Mute, Ctrl-M)
+  mutedPaddle: false, // already said that a press was ignored
   retry: null,
   paddle: null,   // { lineId, last }
   idle: null
@@ -109,6 +112,7 @@ function keyerChunks(text) {
 }
 
 function keyerRender() {
+  renderPaddleMute();
   if (ui.screen === 'operate' && activeSession()) {
     renderStation();
     renderBanner();
@@ -131,6 +135,53 @@ function keyerWrite(line) {
 function keyerSetting(line) {
   if (keyer.state !== 'ready') return;
   keyerWrite(line);
+}
+
+/* While the operator is typing, the paddle must not key: text in an editor
+ * means they are not hand sending, and a bumped paddle must not cut into a
+ * word. The Keyer keeps decoding the contacts and reports what it swallowed,
+ * so nothing is hidden; it holds the state and reports it back in CFG?. */
+function keyerMute(on) {
+  var want = on === true;
+  if (keyer.mute !== want) {
+    keyer.mute = want;
+    keyer.mutedPaddle = false;
+    keyerSetting('MUTE ' + (want ? 'on' : 'off'));
+  }
+  renderPaddleMute();
+}
+
+/* Either reason mutes the paddle: the operator's own toggle holds until they
+ * turn it off, typing holds for as long as there is unsaved text. */
+function keyerMuteTyping() {
+  var input = $('#input');
+  var typing = !!(input && String(input.value || '').trim());
+  var pane = typing ? null : $('#lineText');
+  var line = pane ? selectedLine() : null;
+  if (line) {
+    typing = String(pane.value || '').trim().toUpperCase() !==
+      String(line.text || '').toUpperCase();
+  }
+  keyerMute(typing || keyer.muteManual);
+}
+
+/* The manual mute is the operator's, not the fields': it survives an empty
+ * composer and is re-sent to a Keyer that just booted. */
+function keyerManualMute(on) {
+  keyer.muteManual = on === true;
+  keyerMuteTyping();
+}
+
+function togglePaddleMute() { keyerManualMute(!keyer.muteManual); }
+
+/* The top-row button shows both: pressed when the operator muted the paddle,
+ * tinted when typing is holding it quiet, so the paddle's state is never a
+ * guess. */
+function renderPaddleMute() {
+  var button = $('#btnPaddleMute');
+  if (!button) return;
+  button.setAttribute('aria-pressed', keyer.muteManual ? 'true' : 'false');
+  button.dataset.auto = keyer.mute && !keyer.muteManual ? 'true' : 'false';
 }
 
 function keyerWriteSettings() {
@@ -204,6 +255,7 @@ function keyerDisconnect() {
   keyer.retry = null;
   keyer.queue = [];
   keyer.synced = false;
+  keyer.mute = false;
   keyerEndCurrent('stopped');
   keyerPaddleFlush();
   keyer.state = 'off';
@@ -220,6 +272,7 @@ function keyerDropped(why) {
   keyer.retry = null;
   keyer.queue = [];
   keyer.synced = false;
+  keyer.mute = false;
   keyerEndCurrent('stopped');
   keyerPaddleFlush();
   keyer.state = 'error';
@@ -258,7 +311,11 @@ function keyerReady() {
   if (changed) keyerRender();
   if (keyer.synced) return;
   keyer.synced = true;
+  keyer.mute = false; // a Keyer that just booted is not muted
+  keyer.mutedPaddle = false;
   keyerWriteSettings();
+  // The settings went out with MUTE off; put the operator's mute back on.
+  keyerMuteTyping();
 }
 
 function keyerLine(raw) {
@@ -287,6 +344,7 @@ function keyerToken(parts) {
   var token = String(parts[2] || '').toUpperCase();
   var src = String(parts[3] || '').toUpperCase();
 
+  if (src === 'MUTEPADDLE') { keyerMutedPaddle(); return; }
   if (src === 'PADDLE' || seq === 0) { keyerPaddle(token); return; }
 
   var send = keyer.current;
@@ -397,6 +455,14 @@ function keyerStopSend() {
     if (left) toast(left + ' character' + (left === 1 ? '' : 's') + ' not sent.');
   }
   focusInput();
+}
+
+/* A muted paddle character is not TX text: nothing went out. The operator gets
+ * one quiet line about it per mute, and the monitor keeps the rest. */
+function keyerMutedPaddle() {
+  if (keyer.mutedPaddle) return;
+  keyer.mutedPaddle = true;
+  toast('Paddle muted — nothing keyed.');
 }
 
 /* A paddle character is TX text the app did not queue: it lands in the

@@ -116,6 +116,7 @@ function stepSelection(delta) {
  * lands at the end of the line — ready to append, and the same position no
  * matter which arrow brought you here. */
 function focusLinePane() {
+  keyerMuteTyping();
   var textarea = $('#lineText');
   if (textarea) {
     textarea.focus({ preventScroll: true });
