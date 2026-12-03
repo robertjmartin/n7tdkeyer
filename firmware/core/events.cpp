@@ -44,7 +44,7 @@ void ev_id() {
     hal::emit_line(b.c_str());
 }
 
-void ev_tx(uint16_t seq, const Tok& tok, bool paddle) {
+void ev_tx(uint16_t seq, const Tok& tok, const char* src) {
     char buf[40];
     StrBuf b(buf, sizeof buf);
     b.add("< TX ");
@@ -52,7 +52,7 @@ void ev_tx(uint16_t seq, const Tok& tok, bool paddle) {
     b.add(' ');
     token_text(b, tok);
     b.add(' ');
-    b.add(paddle ? "PADDLE" : "APP");
+    b.add(src);
     hal::emit_line(b.c_str());
 }
 

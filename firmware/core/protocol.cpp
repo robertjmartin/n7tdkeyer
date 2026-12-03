@@ -55,7 +55,7 @@ void trim(char* s) {
 
 void emit_cfg(const Keyer& keyer) {
     const Config& c = keyer.config();
-    char buf[56];
+    char buf[64];
     StrBuf b(buf, sizeof buf);
     b.add("< CFG SPD ");
     b.add_uint(c.wpm);
@@ -67,6 +67,8 @@ void emit_cfg(const Keyer& keyer) {
     b.add_uint(c.tone_hz);
     b.add(" VOL ");
     b.add_uint(c.vol);
+    b.add(" MUTE ");
+    b.add(c.mute ? "on" : "off");
     hal::emit_line(b.c_str());
 }
 
@@ -123,6 +125,14 @@ void handle(Keyer& keyer, char* line, uint32_t now) {
             keyer.set_side(true);
         } else if (arg != nullptr && eq(arg, "off")) {
             keyer.set_side(false);
+        } else {
+            fail(keyer, now, "BAD_ARG", name);
+        }
+    } else if (eq(name, "MUTE")) {
+        if (arg != nullptr && eq(arg, "on")) {
+            keyer.set_mute(true);
+        } else if (arg != nullptr && eq(arg, "off")) {
+            keyer.set_mute(false);
         } else {
             fail(keyer, now, "BAD_ARG", name);
         }

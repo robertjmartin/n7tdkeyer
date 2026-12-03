@@ -13,7 +13,9 @@ void ev_ready();
 void ev_id();
 
 // seq is 1-based within the SEND in flight, or 0 for a paddle character.
-void ev_tx(uint16_t seq, const Tok& tok, bool paddle);
+// src is "APP", "PADDLE", or "MUTEPADDLE": a paddle character decoded while
+// muted, reported so the app can show what was ignored but never keyed.
+void ev_tx(uint16_t seq, const Tok& tok, const char* src);
 
 void ev_done();
 void ev_abort(const char* reason);

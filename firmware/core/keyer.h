@@ -31,6 +31,7 @@ struct Config {
     bool side;        // sidetone on
     uint16_t tone_hz; // 400..1000
     uint8_t vol;      // 1..5 -> 10..50 % duty
+    bool mute;        // paddle decodes and reports, but never keys
 };
 
 class Keyer {
@@ -43,6 +44,13 @@ class Keyer {
     void set_side(bool on);
     void set_tone(uint16_t hz);
     void set_volume(uint8_t vol);
+
+    // Muted, the paddle is still read and decoded — the character is reported
+    // as MUTEPADDLE so the app can show what was ignored — but the radio is
+    // never keyed and a host send is never pre-empted. A paddle character in
+    // flight is dropped on either edge rather than keyed in halves, so a
+    // contact held across the change reads as a fresh press.
+    void set_mute(bool on);
 
     // One SEND in flight at a time. An empty text is a legal no-op: DONE with
     // no TX events.
@@ -93,7 +101,8 @@ class Keyer {
     bool pending_dash_;
     bool abort_pending_;
 
-    // Paddle debounce (~5 ms) and iambic memory.
+    // Paddle debounce (~5 ms) and iambic memory. Muted, this still follows the
+    // contacts; only drive_key() and the TX source change.
     bool dot_raw_;
     bool dash_raw_;
     bool dot_;

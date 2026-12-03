@@ -225,7 +225,7 @@ void test_protocol_commands() {
 
     r.clear();
     r.cmd("> CFG?");
-    CHECK(r.has_line("< CFG SPD 25 MODE A SIDE off TONE 800 VOL 5"));
+    CHECK(r.has_line("< CFG SPD 25 MODE A SIDE off TONE 800 VOL 5 MUTE off"));
 
     r.clear();
     r.cmd("> FOO 1");
@@ -472,6 +472,83 @@ void test_paddle_decode() {
     }
 }
 
+// --- mute -------------------------------------------------------------------
+
+void test_mute() {
+    g_test = "mute.cmd";
+    {
+        Rig r;
+        r.reset();
+        r.cmd("> MUTE on");
+        CHECK_TRUE(r.keyer.config().mute, "mute on");
+        CHECK_TRUE(fake::lines.empty(), "MUTE is not acknowledged");
+        r.cmd("> CFG?");
+        CHECK(r.has_line("< CFG SPD 20 MODE B SIDE on TONE 600 VOL 3 MUTE on"));
+
+        r.clear();
+        r.cmd("> MUTE maybe");
+        CHECK(r.has_line("< ERR BAD_ARG MUTE"));
+        CHECK_TRUE(r.keyer.config().mute, "a rejected MUTE changes nothing");
+
+        r.cmd("> MUTE off");
+        CHECK_TRUE(!r.keyer.config().mute, "mute off");
+    }
+
+    g_test = "mute.ports";
+    {
+        Rig r;
+        r.reset();
+        r.cmd("> MUTE on");
+        fake::dot_pressed = true;
+        r.run(20000);
+        fake::dot_pressed = false;
+        r.run(300000);
+        CHECK_EQ("muted: nothing keyed", (int)fake::pulses().size(), 0);
+        CHECK_TRUE(r.has_line("< TX 0 E MUTEPADDLE"), "muted paddle is reported, not keyed");
+        CHECK_TRUE(!r.has_line("< TX 0 E PADDLE"), "not reported as sent");
+
+        r.clear();
+        fake::dash_pressed = true; // held across the unmute
+        r.cmd("> MUTE off");
+        r.run(100000);
+        fake::dash_pressed = false;
+        r.run(400000);
+        CHECK_TRUE(fake::pulses().size() >= 1, "unmute keys the held contact");
+        CHECK_TRUE(r.has_line("< TX 0 T PADDLE"), "unmuted paddle is reported as sent");
+    }
+
+    g_test = "mute.midmark";
+    {
+        Rig r;
+        r.reset();
+        fake::dash_pressed = true;
+        r.run(30000); // a dash is in flight
+        r.cmd("> MUTE on");
+        r.run(300000);
+        fake::dash_pressed = false;
+        r.run(200000);
+
+        const std::vector<fake::Pulse> p = fake::pulses();
+        CHECK_EQ("mute cuts the element in flight", (int)p.size(), 1);
+        if (!p.empty()) {
+            CHECK_TRUE(p[0].len < 100000, "the key came up at the change");
+        }
+        CHECK_TRUE(!r.has_line("< TX 0 T PADDLE"), "the cut character is not reported as sent");
+    }
+
+    g_test = "mute.host_send";
+    {
+        Rig r;
+        r.reset();
+        r.cmd("> SEND E");
+        r.run(20000);
+        r.cmd("> MUTE on");
+        r.run(300000);
+        CHECK_TRUE(r.has_line("< DONE"), "mute leaves a host send alone");
+        CHECK_EQ("one mark", 1, (int)fake::pulses().size());
+    }
+}
+
 // --- interruption -----------------------------------------------------------
 
 void test_paddle_preemption() {
@@ -649,6 +726,7 @@ int main() {
     test_dot_memory_mode_a();
     test_alternation();
     test_paddle_decode();
+    test_mute();
     test_paddle_preemption();
     test_stop_and_no_space();
     test_send_edges();

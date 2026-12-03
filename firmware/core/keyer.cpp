@@ -45,6 +45,7 @@ void Keyer::begin(uint32_t now) {
     cfg_.side = true;
     cfg_.tone_hz = 600;
     cfg_.vol = 3;
+    cfg_.mute = false;
 
     src_ = Src::None;
     st_ = St::Idle;
@@ -137,6 +138,35 @@ void Keyer::set_volume(uint8_t vol) {
     }
 }
 
+void Keyer::set_mute(bool on) {
+    if (cfg_.mute == on) {
+        return;
+    }
+    cfg_.mute = on;
+
+    // A change mid-character drops that character rather than keying half of
+    // it: muting must never leave the radio down, and unmuting into the tail of
+    // a shadow character would key only the remainder.
+    if (src_ == Src::Paddle) {
+        drive_key(false);
+        sym_ = 0;
+        sym_n_ = 0;
+        src_ = Src::None;
+        st_ = St::Idle;
+        phase_dur_ = 0;
+    }
+
+    // Start from a settled contact, so a paddle held across the change reads as
+    // a fresh press rather than a latch.
+    dot_raw_ = false;
+    dash_raw_ = false;
+    dot_ = false;
+    dash_ = false;
+    dot_mem_ = false;
+    dash_mem_ = false;
+    squeeze_ = false;
+}
+
 void Keyer::error(uint32_t now) {
     error_until_ = now + kErrorLedUs;
     set_led(hal::LedState::Error);
@@ -185,8 +215,9 @@ void Keyer::tick(uint32_t now) {
     latch_memory();
 
     // A paddle press pre-empts a host send. The current mark is finished so the
-    // handover does not truncate audio mid-element.
-    if (src_ == Src::App && (dot_ || dash_)) {
+    // handover does not truncate audio mid-element. A muted paddle never does:
+    // it is being decoded for the app, not for the radio.
+    if (!cfg_.mute && src_ == Src::App && (dot_ || dash_)) {
         abort_pending_ = true;
     }
     if (abort_pending_ && st_ != St::Mark) {
@@ -218,6 +249,8 @@ void Keyer::tick(uint32_t now) {
 }
 
 void Keyer::update_inputs(uint32_t now) {
+    // Muted or not, the contacts are read: muting hides the key line, not the
+    // paddle.
     const bool dr = hal::paddle_dot();
     const bool sr = hal::paddle_dash();
     if (dr != dot_raw_) {
@@ -266,7 +299,9 @@ void Keyer::start_idle(uint32_t now) {
         return;
     }
     src_ = Src::Paddle;
-    set_led(hal::LedState::Sending);
+    if (!cfg_.mute) {
+        set_led(hal::LedState::Sending); // a shadow character is not a send
+    }
     start_mark(now, e == 1);
 }
 
@@ -284,7 +319,7 @@ void Keyer::advance(uint32_t at) {
                 enter_gap(St::ElemGap, at, unit_us());
             } else {
                 seq_ = (uint16_t)(seq_ + 1);
-                ev_tx(seq_, cur_, false);
+                ev_tx(seq_, cur_, "APP");
                 const uint8_t units = tail_units_app();
                 if (units == 0) {
                     finish_app();
@@ -344,6 +379,14 @@ void Keyer::enter_gap(St st, uint32_t at, uint32_t dur) {
 }
 
 void Keyer::drive_key(bool down) {
+    // Muted, the paddle is still timed and decoded so the character can be
+    // reported, but the radio is held up. A host send keys normally: mute is
+    // about the operator's hand, not the app's text.
+    if (cfg_.mute && src_ == Src::Paddle) {
+        hal::key(false);
+        hal::tone_off();
+        return;
+    }
     hal::key(down);
     if (!down) {
         hal::tone_off();
@@ -366,7 +409,7 @@ bool Keyer::load_next_char() {
             seq_ = (uint16_t)(seq_ + 1);
             Tok space;
             space.kind = TokKind::Space;
-            ev_tx(seq_, space, false);
+            ev_tx(seq_, space, "APP");
             continue;
         }
         if (c == '<') {
@@ -468,7 +511,7 @@ void Keyer::finish_paddle_char() {
     }
     Tok t;
     if (morse::decode(sym_, sym_n_, &t)) {
-        ev_tx(0, t, true);
+        ev_tx(0, t, cfg_.mute ? "MUTEPADDLE" : "PADDLE");
     }
     sym_ = 0;
     sym_n_ = 0;
