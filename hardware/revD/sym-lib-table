@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "revD")(type "KiCad")(uri "${KIPRJMOD}/revD.kicad_sym")(options "")(descr ""))
+)
