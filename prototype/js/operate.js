@@ -57,7 +57,12 @@ function renderStation() {
     : state === 'error'
       ? (keyer.note || 'Keyer error') + ' — click to retry'
       : 'Keyer disconnected — click to connect the port in Settings';
-  var keyerSub = state === 'ready' ? db.settings.wpm + ' WPM' : '';
+  /* Farnsworth is the gap speed, so it reads next to the character speed:
+   * 15/5 WPM is 15 WPM characters with 5 WPM spacing, and off is just 15. */
+  var speed = db.settings;
+  var keyerSub = state === 'ready'
+    ? speed.wpm + (Number(speed.farnsworth) > 0 ? '/' + speed.farnsworth : '') + ' WPM'
+    : '';
 
   $('#stationStrip').innerHTML =
     '<div class="stat"><label>Call</label><b>' + esc(session.myCall) + '</b></div>' +

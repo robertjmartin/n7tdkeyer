@@ -107,11 +107,11 @@ copy them back with `scp` if you want to view them locally.
 ## The Keyer link
 
 The Keyer is a real serial link, not a stand-in. `js/serial.js` is the only
-place that touches `navigator.serial`; `js/keyerlink.js` speaks
-[`keyer_protocol.md`](../keyer_protocol.md) over it, and the wire format exists
-in exactly those two files and the firmware's `core/`. The simulated adapter
-answers the same commands with the same event grammar as
-`core/protocol.cpp`, so the page works and its parser is exercised without
+place that touches `navigator.serial`, and it carries bytes plus the frame
+codec: `0x7E | OP | LEN | payload | CRC8`. `js/keyerlink.js` names the opcodes
+and speaks [`keyer_protocol_v2.md`](../keyer_protocol_v2.md) over it. The
+simulated adapter decodes and answers the same frames `core/dispatch.cpp`
+does, so the page works and the app's own decoder is exercised without
 hardware.
 
 - **Settings → Keyer → Port.** `USB serial — choose on connect` opens the
@@ -121,35 +121,50 @@ hardware.
   whatever the fields say. The button is filled while the operator's mute is
   on and tinted while typing is the reason, so the paddle's state never has to
   be guessed at.
+- **Farnsworth** in Settings is `FSPD`: characters keep the Speed setting and
+  the gaps between them stretch to the slower speed. `off` writes `FF`.
 - **WebSerial** needs Chromium (Chrome, Edge, Opera) on a secure origin —
   `localhost` counts. Firefox, Safari and iOS cannot open the port; typing, the
   log and exports are unaffected.
 - **Opening the Nano's port resets it**, so the app waits for `READY` and
-  retries `ID?` every 2 s before reporting no answer. That is the Rev A
-  property in [`plan.md`](../plan.md), not a fault.
-- **Every command and event appears in the Diagnostics monitor**, so a loopback
-  or a real contact can be read back line by line.
+  retries `ID` every 2 s before reporting no answer. That is the Rev A property
+  in [`plan.md`](../plan.md), not a fault. The Keyer's config is RAM-only, so
+  every `READY` is a new boot and the app writes its saved `SPD`, `MODE`,
+  `SIDE`, `TONE`, `VOL` and `FSPD` again — a reconnect never leaves the board
+  on the firmware defaults. A Keyer that reports another protocol version is
+  disconnected rather than guessed at.
+- **Every frame appears in the Diagnostics monitor** as its name and fields,
+  and the hand commands there (`ID`, `CFG`, `SPD 30`, `FSPD 15`, `SEND TEST`,
+  `STOP`) are encoded through the same codec.
 
 What lands in the transcript is what actually went out: a queued line is grey,
-each `TX` event inks one more token, `DONE` completes it, and an `ABORT` (stop,
-paddle pre-emption, pulled cable) leaves the confirmed prefix with the rest
-grey. Paddle characters arrive as `TX 0 … PADDLE` with no `SEND` behind them
-and are collected into their own line; a 400 ms to 2 s pause between
-characters is the only evidence of a word gap, and a longer one ends the line.
+each `TXAPP` inks one more token, the frame with `rem 0` completes it, and an
+`ABORT` (stop, paddle pre-emption, pulled cable) leaves the confirmed part dark
+with the rest grey. Sends carry an id and queue in the Keyer's 512-byte buffer,
+so several TX lines can be in flight at once; each has its own id, `seq` and
+`rem`, and inks its own transcript line. The app keeps the same byte budget and
+writes the next `SEND` when a completion frees room. A send over the 119-token
+limit is split at a space, and each split is its own id, its own `seq` and its
+own line.
+
+Paddle characters arrive as `TXKEY` with no `SEND` behind them and are
+collected into their own line; a 400 ms to 2 s pause between characters is the
+only evidence of a word gap, and a longer one ends the line.
 
 Typing mutes the paddle. While the composer holds text (or a transcript line
-has an unsaved edit) the app sends `MUTE on`: the firmware keeps reading the dit
+has an unsaved edit) the app sends `MUTE_ON`: the firmware keeps reading the dit
 and dah contacts and decoding them, but the radio is never keyed and a host
 send is never pre-empted. Each swallowed character still comes back as
-`TX 0 … MUTEPADDLE`, so the monitor shows what was ignored and the operator gets
-one line about it instead of silently losing presses. The line going quiet
-sends `MUTE off`; `CFG?` reports the state. The manual mute is independent:
-it holds through an empty composer, is re-sent after a Keyer reboot, and a
-paddle press still reports as `MUTEPADDLE`.
+`TXMUTED`, so the monitor shows what was ignored and the operator gets one line
+about it instead of silently losing presses. The line going quiet sends
+`MUTE_OFF`; `CFG` reports the state. The manual mute is independent: it holds
+through an empty composer, is re-sent after a Keyer reboot, and a paddle press
+still reports as `TXMUTED`.
 
 To exercise the link headlessly, select `simulated · usbserial-1420` in the
 port picker and connect, then drive the page over the DevTools endpoint:
 `Runtime.evaluate` can set `#sPort` and dispatch `change`, click
 `[data-action="keyer"]`, send with `Shift+Enter`, and read `#diagLog`,
 `#transcript` and `db.lines`. The paddle path is fed the same way, with
-`keyerLine('< TX 0 K PADDLE')` and, muted, `keyerLine('< TX 0 K MUTEPADDLE')`.
+`keyerInFrame({ op: 0x91, payload: new Uint8Array([0x4B]) })` and, muted,
+`keyerInFrame({ op: 0x92, payload: new Uint8Array([0x4B]) })`.

@@ -34,6 +34,7 @@ var DEFAULT_SETTINGS = {
   band: '20m',
   freqKhz: 14063,
   wpm: 25,
+  farnsworth: 0,
   iambic: 'B',
   pitch: 700,
   volume: 3,
@@ -123,6 +124,7 @@ function normalizeDb(raw) {
     COLOR_KEYS.forEach(function (key) {
       db.settings[key] = safeColor(db.settings[key], DEFAULT_SETTINGS[key]);
     });
+    db.settings.farnsworth = Math.max(0, Math.min(255, Math.round(Number(db.settings.farnsworth) || 0)));
     ['POTA', 'SOTA'].forEach(function (activity) {
       var list = Array.isArray(db.settings.macros[activity]) ? db.settings.macros[activity] : clone(DEFAULT_MACROS[activity]);
       while (list.length < 8) list.push('');

@@ -243,10 +243,9 @@ function renderLinePane(force) {
         qsoActions +
       '</div>';
   } else {
-    var shown = esc(line.text || '');
-    if (line.dir === 'tx' && line.queued && line.queued.length > (line.text || '').length) {
-      shown += '<span class="pending">' + esc(line.queued.slice((line.text || '').length)) + '</span>';
-    }
+    var shown = line.dir === 'tx' && line.queued
+      ? keyerLineInkHtml(line)
+      : esc(line.text || '');
     body =
       '<div class="pane-text mono">' + shown + '</div>' +
       (qsoActions || noteAction
@@ -316,10 +315,6 @@ function convertSelectedToTx() {
   var value = String(textarea && textarea.value != null ? textarea.value : line.text).trim().toUpperCase();
   if (!value) {
     toast('A line needs some text.');
-    return;
-  }
-  if (ui.sending) {
-    toast('A send is already in flight.');
     return;
   }
   if (!keyerConnected()) {

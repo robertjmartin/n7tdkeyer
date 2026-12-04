@@ -1,20 +1,58 @@
 /* N7TD Logger — prototype Keyer link.
  *
- * The app side of keyer_protocol.md: command lines out, event lines in, one
- * SEND in flight, paddle characters, and the ink that shows what actually
- * went out. It talks to an adapter from serial.js and never to
- * navigator.serial directly.
+ * The app side of keyer_protocol_v2.md: framed commands out, framed events in,
+ * a queue of sends the Keyer holds and keys one at a time, paddle characters,
+ * and the ink that shows what actually went out. It talks to an adapter from
+ * serial.js and never to navigator.serial directly.
  */
 
 'use strict';
 
-/* The four prosigns v1 has signed off on. The app writes them as <AR>; the
- * wire carries the bare name. */
-var PROSIGNS = { AR: '<AR>', SK: '<SK>', BT: '<BT>', KN: '<KN>' };
+/* The protocol byte is what the app refuses on: a Keyer that speaks another
+ * revision is disconnected, not guessed at. */
+var PROTOCOL_VERSION = 1;
 
-/* 120 characters keeps "SEND " plus a terminator inside the Keyer's 128-byte
- * receive buffer. */
-var SEND_CHUNK = 120;
+var CMD = {
+  PING: 0x01, ID: 0x02, CFG_GET: 0x03,
+  SPD: 0x10, MODE_A: 0x11, MODE_B: 0x12,
+  SIDE_ON: 0x13, SIDE_OFF: 0x14,
+  MUTE_ON: 0x15, MUTE_OFF: 0x16,
+  TONE: 0x17, VOL: 0x18,
+  PREEMPT_ON: 0x19, PREEMPT_OFF: 0x1a,
+  FSPD: 0x1b,
+  SEND: 0x20, STOP: 0x21
+};
+var EVT = {
+  READY: 0x80, ID: 0x81, PONG: 0x82, CFG: 0x83, SPD: 0x84,
+  TXAPP: 0x90, TXKEY: 0x91, TXMUTED: 0x92, ABORT: 0x93, ERR: 0xa0
+};
+var CMD_NAMES = {};
+var EVT_NAMES = {};
+(function () {
+  var key;
+  for (key in CMD) CMD_NAMES[CMD[key]] = key;
+  for (key in EVT) EVT_NAMES[EVT[key]] = key;
+})();
+
+var ERR_NAMES = { 0x01: 'NO_SPACE', 0x03: 'UNKNOWN_OP', 0x04: 'BAD_ARG', 0x06: 'BAD_LENGTH', 0x07: 'ID_IN_USE' };
+var ABORT_NAMES = { 0: 'paddle pre-empt', 1: 'stop', 2: 'error' };
+
+/* A prosign is a symbol, so it is one byte on the wire: `<AR>` is 0x01 and
+ * never the four characters. The app keeps the spelling for the operator. */
+var PROSIGNS = { AR: 0x01, SK: 0x02, BT: 0x03, KN: 0x04, BK: 0x05 };
+var PROSIGN_TEXT = { 0x01: '<AR>', 0x02: '<SK>', 0x03: '<BT>', 0x04: '<KN>', 0x05: '<BK>' };
+
+/* LEN is capped at 120 and a SEND spends one byte on the id, so a send is at
+ * most 119 tokens. The Keyer's queue is 512 bytes: a record costs its tokens
+ * plus the id and count, which is the budget the app keeps in step so NO_SPACE
+ * stays a safety net rather than the normal path. */
+var SEND_TOKENS = 119;
+var QUEUE_BYTES = 512;
+var SEND_COST = 2;
+
+/* The id a hand-sent SEND from Diagnostics uses: the app never allocates it,
+ * so nothing it tracks can be confused with a monitor command. */
+var HAND_SEND_ID = 0;
 
 /* The Keyer setting that means a real port rather than the simulator. */
 var USB_PORT = '__usb';
@@ -29,8 +67,13 @@ var keyer = {
   adapter: null,
   state: 'off',   // off | opening | ready | error
   note: '',
-  queue: [],      // [{ lineId, text }] waiting behind the one in flight
-  current: null,  // { lineId, text, tokens, confirmed }
+  decoder: null,  // frame reader for the open port
+  sends: [],      // on the wire, in submission order: { id, lineId, text, tokens, ink, cost }
+  pending: [],    // accepted by the app, waiting for queue space: { lineId, text, tokens }
+  nextId: 1,      // wrapping 1…255; 0 is the hand SEND id
+  bytes: 0,       // queue bytes the Keyer is holding for these sends
+  cfg: null,      // last CFG event
+  firmware: null, // build number from ID
   synced: false,  // settings written for this connection
   mute: false,    // the paddle is muted right now (see keyerMuteTyping)
   muteManual: false, // the operator muted it themselves (Paddle Mute, Ctrl-M)
@@ -63,6 +106,16 @@ function keyerLineById(id) {
   return null;
 }
 
+/* ---------------------------------------------------------------- */
+/* Tokens                                                            */
+
+function keyerTokenText(byte) {
+  if (byte === 0x00) return ' ';
+  if (PROSIGN_TEXT[byte]) return PROSIGN_TEXT[byte];
+  if (byte >= 0x21 && byte <= 0x7e) return String.fromCharCode(byte);
+  return '';
+}
+
 /* One token is what the operator sees: a character, a word gap, or a whole
  * prosign. The Keyer counts them the same way, so seq places the ink. */
 function keyerTokens(text) {
@@ -72,7 +125,7 @@ function keyerTokens(text) {
   while (i < value.length) {
     var c = value.charAt(i);
     if (c === ' ') {
-      tokens.push({ token: 'SPACE', text: ' ' });
+      tokens.push({ b: 0x00, text: ' ' });
       i += 1;
       continue;
     }
@@ -81,34 +134,173 @@ function keyerTokens(text) {
       if (end < 0) return null;
       var name = value.slice(i + 1, end);
       if (!PROSIGNS[name]) return null;
-      tokens.push({ token: name, text: value.slice(i, end + 1) });
+      tokens.push({ b: PROSIGNS[name], text: value.slice(i, end + 1) });
       i = end + 1;
       continue;
     }
     if (!/^[A-Z0-9.,?\/\-()=+:_"'@]$/.test(c)) return null;
-    tokens.push({ token: c, text: c });
+    tokens.push({ b: c.charCodeAt(0), text: c });
     i += 1;
   }
   return tokens;
 }
 
-function keyerCanSend(text) { return keyerTokens(text) !== null; }
-
-/* A macro over the line limit is split, and each split SEND is its own
- * transcript line. Split at a space, never inside a prosign. */
+/* A send over the token limit is split, and each split SEND is its own
+ * transcript line, its own id and its own seq. Split at a space, never inside
+ * a prosign. */
 function keyerChunks(text) {
   var value = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  var tokens = keyerTokens(value);
+  if (!tokens) return null;
   var chunks = [];
-  while (value.length > SEND_CHUNK) {
-    var cut = value.lastIndexOf(' ', SEND_CHUNK);
-    if (cut < 1) cut = SEND_CHUNK;
-    var open = value.lastIndexOf('<', cut);
-    if (open >= 1 && value.indexOf('>', open) >= cut) cut = open;
-    chunks.push(value.slice(0, cut).replace(/\s+$/, ''));
-    value = value.slice(cut).replace(/^\s+/, '');
+  var rest = tokens;
+
+  while (rest.length) {
+    var take = Math.min(rest.length, SEND_TOKENS);
+    if (rest.length > take) {
+      for (var j = take - 1; j > 0; j--) {
+        if (rest[j].b === 0x00) { take = j; break; }
+      }
+    }
+    var slice = rest.slice(0, take);
+    rest = rest.slice(take);
+    while (rest.length && rest[0].b === 0x00) rest.shift();
+    if (!slice.length) continue;
+    chunks.push({
+      text: slice.map(function (t) { return t.text; }).join(''),
+      tokens: slice
+    });
   }
-  if (value) chunks.push(value);
   return chunks;
+}
+
+/* ---------------------------------------------------------------- */
+/* Frames and the raw monitor                                        */
+
+function keyerFrame(op, payload) {
+  return LoggerSerial.encode(op, payload || []);
+}
+
+function keyerHex(byte) {
+  return '0x' + ('0' + (byte & 0xff).toString(16)).slice(-2).toUpperCase();
+}
+
+function keyerString(bytes) {
+  var out = '';
+  for (var i = 0; i < bytes.length; i++) out += keyerTokenText(bytes[i]);
+  return out;
+}
+
+/* The monitor prints a frame as its name plus its fields, not as text; an
+ * opcode it does not know keeps its bytes, which is the one place hex wins. */
+function keyerFrameText(op, p) {
+  var name = EVT_NAMES[op] || CMD_NAMES[op];
+  var i;
+
+  if (name === 'SEND') {
+    return 'SEND  len ' + p.length + '  id ' + p[0] + '  "' + keyerString(p.slice(1)) + '"';
+  }
+  if (op === EVT.READY) return 'READY  protocol ' + p[0];
+  if (op === EVT.ID) return 'ID  protocol ' + p[0] + '  firmware ' + p[1];
+  if (op === EVT.PONG) return 'PONG';
+  if (op === EVT.CFG) {
+    var flags = p[2];
+    return 'CFG  ' + p[0] + ' WPM  mode ' + (p[1] ? 'B' : 'A') +
+      '  side ' + ((flags & 0x01) ? 'on' : 'off') +
+      '  mute ' + ((flags & 0x02) ? 'on' : 'off') +
+      '  preempt ' + ((flags & 0x04) ? 'on' : 'off') +
+      '  tone ' + (p[3] * 10) + '  vol ' + p[4] +
+      '  fspd ' + (p[5] === 0xff ? 'off' : p[5]);
+  }
+  if (name === 'SPD') return 'SPD  ' + p[0];
+  if (name === 'TXAPP') {
+    return 'TXAPP  id ' + p[0] + '  seq ' + p[1] + "  '" + keyerTokenText(p[2]) +
+      "'  rem " + p[3];
+  }
+  if (name === 'TXKEY') return "TXKEY  '" + keyerTokenText(p[0]) + "'";
+  if (name === 'TXMUTED') return "TXMUTED  '" + keyerTokenText(p[0]) + "'";
+  if (name === 'ABORT') return 'ABORT  id ' + p[0] + '  ' + (ABORT_NAMES[p[1]] || keyerHex(p[1]));
+  if (name === 'ERR') {
+    return 'ERR  ' + (ERR_NAMES[p[0]] || keyerHex(p[0])) +
+      '  ' + (CMD_NAMES[p[1]] || keyerHex(p[1]));
+  }
+  if (name === 'TONE') return 'TONE  ' + (p[0] * 10);
+  if (name === 'FSPD') return 'FSPD  ' + (p[0] === 0xff ? 'off' : p[0]);
+  if (name === 'VOL') return 'VOL  ' + p[0];
+  if (name) return name;
+
+  var hex = '';
+  for (i = 0; i < p.length; i++) hex += ' ' + keyerHex(p[i]);
+  return 'OP ' + keyerHex(op) + '  len ' + p.length + hex;
+}
+
+/* Every frame goes through here, so the raw monitor sees both directions. */
+function keyerWriteFrame(op, payload) {
+  if (!keyer.adapter) return false;
+  diag('>', keyerFrameText(op, payload || []));
+  keyer.adapter.write(keyerFrame(op, payload));
+  return true;
+}
+
+/* The app's own commands are named, not numbered, until they reach here. The
+ * hand commands in Diagnostics use the same names. */
+function keyerCommand(raw) {
+  var value = String(raw == null ? '' : raw).trim().replace(/\?$/, '').trim();
+  if (!value) return null;
+  var at = value.indexOf(' ');
+  var name = (at < 0 ? value : value.slice(0, at)).toUpperCase();
+  var arg = at < 0 ? '' : value.slice(at + 1).trim();
+  var number = /^\d{1,3}$/.test(arg) ? Number(arg) : -1;
+  var on, off, bytes, tokens;
+
+  switch (name) {
+  case 'PING': return { op: CMD.PING, payload: [] };
+  case 'ID': return { op: CMD.ID, payload: [] };
+  case 'CFG': return { op: CMD.CFG_GET, payload: [] };
+  case 'STOP': return { op: CMD.STOP, payload: [] };
+  case 'SPD':
+    return (number >= 1 && number <= 255) ? { op: CMD.SPD, payload: [number] } : null;
+  case 'FSPD':
+    if (arg.toLowerCase() === 'off') return { op: CMD.FSPD, payload: [0xff] };
+    return (number >= 1 && number <= 255) ? { op: CMD.FSPD, payload: [number] } : null;
+  case 'MODE':
+    if (arg.toUpperCase() === 'A') return { op: CMD.MODE_A, payload: [] };
+    if (arg.toUpperCase() === 'B') return { op: CMD.MODE_B, payload: [] };
+    return null;
+  case 'SIDE':
+  case 'MUTE':
+  case 'PREEMPT':
+    on = arg.toLowerCase() === 'on';
+    off = arg.toLowerCase() === 'off';
+    if (!on && !off) return null;
+    if (name === 'SIDE') return { op: on ? CMD.SIDE_ON : CMD.SIDE_OFF, payload: [] };
+    if (name === 'MUTE') return { op: on ? CMD.MUTE_ON : CMD.MUTE_OFF, payload: [] };
+    return { op: on ? CMD.PREEMPT_ON : CMD.PREEMPT_OFF, payload: [] };
+  case 'TONE':
+    if (!(number >= 400 && number <= 1000)) return null;
+    return { op: CMD.TONE, payload: [Math.round(number / 10)] };
+  case 'VOL':
+    return (number >= 1 && number <= 5) ? { op: CMD.VOL, payload: [number] } : null;
+  case 'SEND':
+    tokens = keyerTokens(arg);
+    if (!tokens || !tokens.length || tokens.length > SEND_TOKENS) return null;
+    bytes = tokens.map(function (t) { return t.b; });
+    return { op: CMD.SEND, payload: [HAND_SEND_ID].concat(bytes) };
+  }
+  return null;
+}
+
+/* A named command, as text: `SPD 25`, `MODE B`, `FSPD off`, `ID`. */
+function keyerWrite(line) {
+  var command = keyerCommand(line);
+  if (!command) return false;
+  return keyerWriteFrame(command.op, command.payload);
+}
+
+/* A setting applies live: it goes to the Keyer only while the link is up. */
+function keyerSetting(line) {
+  if (keyer.state !== 'ready') return;
+  keyerWrite(line);
 }
 
 function keyerRender() {
@@ -121,26 +313,13 @@ function keyerRender() {
   if (ui.screen === 'diagnostics') renderDiagnostics();
 }
 
-/* Every command goes through here, so the raw monitor sees both sides. The
- * `>` framing prefix is part of the wire and is added now; the monitor shows
- * the payload, with its direction in its own column. */
-function keyerWrite(line) {
-  if (!keyer.adapter) return false;
-  diag('>', line);
-  keyer.adapter.write('> ' + line);
-  return true;
-}
-
-/* A setting applies live: it goes to the Keyer only while the link is up. */
-function keyerSetting(line) {
-  if (keyer.state !== 'ready') return;
-  keyerWrite(line);
-}
+/* ---------------------------------------------------------------- */
+/* Paddle mute                                                       */
 
 /* While the operator is typing, the paddle must not key: text in an editor
  * means they are not hand sending, and a bumped paddle must not cut into a
  * word. The Keyer keeps decoding the contacts and reports what it swallowed,
- * so nothing is hidden; it holds the state and reports it back in CFG?. */
+ * so nothing is hidden. */
 function keyerMute(on) {
   var want = on === true;
   if (keyer.mute !== want) {
@@ -174,15 +353,15 @@ function keyerManualMute(on) {
 
 function togglePaddleMute() { keyerManualMute(!keyer.muteManual); }
 
-/* The top-row button shows both: pressed when the operator muted the paddle,
- * tinted when typing is holding it quiet, so the paddle's state is never a
- * guess. */
 function renderPaddleMute() {
   var button = $('#btnPaddleMute');
   if (!button) return;
   button.setAttribute('aria-pressed', keyer.muteManual ? 'true' : 'false');
   button.dataset.auto = keyer.mute && !keyer.muteManual ? 'true' : 'false';
 }
+
+/* ---------------------------------------------------------------- */
+/* Connection                                                        */
 
 function keyerWriteSettings() {
   var s = db.settings;
@@ -191,8 +370,9 @@ function keyerWriteSettings() {
   keyerWrite('SIDE ' + (s.sidetone ? 'on' : 'off'));
   keyerWrite('TONE ' + s.pitch);
   keyerWrite('VOL ' + s.volume);
-  keyerWrite('ID?');
-  keyerWrite('CFG?');
+  keyerWrite('FSPD ' + (Number(s.farnsworth) > 0 ? s.farnsworth : 'off'));
+  keyerWrite('ID');
+  keyerWrite('CFG');
 }
 
 function keyerConnect() {
@@ -229,7 +409,8 @@ function keyerConnect() {
   keyer.state = 'opening';
   keyer.note = '';
   keyer.synced = false;
-  adapter.onLine = function (line) { keyerLine(line); };
+  keyer.decoder = new LoggerSerial.Decoder();
+  adapter.onBytes = function (chunk) { keyerBytes(chunk); };
   adapter.onClose = function (why) { keyerDropped(why); };
 
   keyerRender();
@@ -253,10 +434,11 @@ function keyerDisconnect() {
   keyer.adapter = null;
   clearTimeout(keyer.retry);
   keyer.retry = null;
-  keyer.queue = [];
+  keyer.decoder = null;
   keyer.synced = false;
   keyer.mute = false;
-  keyerEndCurrent('stopped');
+  keyer.cfg = null;
+  keyerAbandonSends();
   keyerPaddleFlush();
   keyer.state = 'off';
   keyer.note = '';
@@ -270,10 +452,11 @@ function keyerDropped(why) {
   keyer.adapter = null;
   clearTimeout(keyer.retry);
   keyer.retry = null;
-  keyer.queue = [];
+  keyer.decoder = null;
   keyer.synced = false;
   keyer.mute = false;
-  keyerEndCurrent('stopped');
+  keyer.cfg = null;
+  keyerAbandonSends();
   keyerPaddleFlush();
   keyer.state = 'error';
   keyer.note = String(why || 'the port was lost');
@@ -297,7 +480,7 @@ function keyerArmHandshake(attempt) {
       toast('The Keyer did not answer — check the port and the firmware.');
       return;
     }
-    keyerWrite('ID?');
+    keyerWrite('ID');
     keyerArmHandshake(attempt + 1);
   }, 2000);
 }
@@ -318,55 +501,91 @@ function keyerReady() {
   keyerMuteTyping();
 }
 
-function keyerLine(raw) {
-  var text = String(raw == null ? '' : raw).trim();
-  if (!text) return;
-  if (text.charAt(0) === '<') text = text.slice(1).trim();
-  diag('<', text);
-
-  var parts = text.split(/\s+/);
-  var kind = String(parts[0] || '').toUpperCase();
-
-  if (kind === 'READY' || kind === 'ID') { keyerReady(); return; }
-  if (kind === 'PONG' || kind === 'CFG') return;
-  if (kind === 'TX') { keyerToken(parts); return; }
-  if (kind === 'DONE') { keyerFinish('DONE'); return; }
-  if (kind === 'ABORT') { keyerFinish('ABORT ' + String(parts[1] || '')); return; }
-  if (kind === 'SPD') { keyerSpeed(parts[1]); return; }
-  if (kind === 'ERR') { keyerError(parts); return; }
+/* The version byte is the one thing the app cannot work around. */
+function keyerRefuse(version) {
+  var adapter = keyer.adapter;
+  keyer.adapter = null;
+  clearTimeout(keyer.retry);
+  keyer.retry = null;
+  keyer.decoder = null;
+  keyer.state = 'error';
+  keyer.note = 'speaks protocol ' + version;
+  keyerAbandonSends();
+  keyerRender();
+  diag('<', 'ERR PROTOCOL ' + version);
+  toast('The Keyer speaks protocol ' + version + ' — this app speaks ' + PROTOCOL_VERSION + '.');
+  if (adapter) adapter.close();
 }
 
-/* One TX event inks one more token. seq is counted from the start of this
- * SEND, so a lost or out-of-order line moves the cursor by position rather
- * than silently shifting the rest of the text. */
-function keyerToken(parts) {
-  var seq = Number(parts[1]);
-  var token = String(parts[2] || '').toUpperCase();
-  var src = String(parts[3] || '').toUpperCase();
+function keyerBytes(chunk) {
+  if (!keyer.decoder) return;
+  var frames = keyer.decoder.push(chunk);
+  for (var i = 0; i < frames.length; i++) keyerInFrame(frames[i]);
+}
 
-  if (src === 'MUTEPADDLE') { keyerMutedPaddle(); return; }
-  if (src === 'PADDLE' || seq === 0) { keyerPaddle(token); return; }
+function keyerInFrame(frame) {
+  var p = frame.payload || [];
+  diag('<', keyerFrameText(frame.op, p));
 
-  var send = keyer.current;
-  if (!send || !(seq > 0)) return; // a hand-typed SEND has no line to ink
-
-  var confirmed = 0;
-  for (var i = 0; i < seq && i < send.tokens.length; i++) {
-    confirmed += send.tokens[i].text.length;
+  switch (frame.op) {
+  case EVT.READY:
+    if (p.length < 1) return;
+    if (p[0] !== PROTOCOL_VERSION) { keyerRefuse(p[0]); return; }
+    /* READY is only sent from the Keyer's own boot, and the board resets
+     * whenever its port is opened: everything it reports from here is a
+     * fresh default, not what the operator last chose. The settings go out
+     * again for this boot, so a reconnect never leaves the Keyer at 20 WPM
+     * while the app shows another speed. */
+    keyer.synced = false;
+    keyer.cfg = null;
+    keyerReady();
+    return;
+  case EVT.ID:
+    if (p.length < 2) return;
+    keyer.firmware = p[1];
+    if (p[0] !== PROTOCOL_VERSION) { keyerRefuse(p[0]); return; }
+    keyerReady();
+    return;
+  case EVT.PONG:
+    return;
+  case EVT.CFG:
+    if (p.length < 6) return;
+    keyer.cfg = {
+      wpm: p[0],
+      mode: p[1] ? 'B' : 'A',
+      sidetone: !!(p[2] & 0x01),
+      mute: !!(p[2] & 0x02),
+      preempt: !!(p[2] & 0x04),
+      tone: p[3] * 10,
+      volume: p[4],
+      farnsworth: p[5] === 0xff ? 0 : p[5]
+    };
+    return;
+  case EVT.SPD:
+    if (p.length < 1) return;
+    keyerSpeed(p[0]);
+    return;
+  case EVT.TXAPP:
+    keyerTxApp(p);
+    return;
+  case EVT.TXKEY:
+    keyerPaddle(keyerTokenText(p[0]));
+    return;
+  case EVT.TXMUTED:
+    keyerMutedPaddle();
+    return;
+  case EVT.ABORT:
+    keyerAbort(p[0], p[1]);
+    return;
+  case EVT.ERR:
+    keyerError(p[0], p[1]);
+    return;
   }
-  send.confirmed = confirmed;
-
-  var line = keyerLineById(send.lineId);
-  if (!line) return;
-  line.text = String(line.queued || '').slice(0, confirmed);
-  if (!line.startedAt) line.startedAt = nowIso();
-  line.endedAt = nowIso();
-  if (ui.screen === 'operate') renderTranscript();
 }
 
 function keyerSpeed(raw) {
   var wpm = Number(raw);
-  if (!(wpm >= 5 && wpm <= 50)) return;
+  if (!(wpm >= 1 && wpm <= 255)) return;
   if (db.settings.wpm === wpm) return;
   db.settings.wpm = wpm;
   save();
@@ -374,88 +593,237 @@ function keyerSpeed(raw) {
   keyerRender();
 }
 
-function keyerError(parts) {
-  var code = String(parts[1] || 'ERR').toUpperCase();
-  if (!keyer.current) return; // a rejected hand command is in the monitor
-  /* A refused SEND cannot leave the app waiting for a DONE that never comes:
-   * the line keeps its confirmed prefix and the rest of the split is dropped. */
-  keyerEndCurrent('stopped');
-  keyer.queue = [];
-  toast('The Keyer refused that send — ' + code.replace(/_/g, ' ').toLowerCase() + '.');
-  keyerSendNext();
-}
+/* ---------------------------------------------------------------- */
+/* Sends                                                             */
 
-function keyerFinish(reason) {
-  var line = keyerEndCurrent(reason === 'DONE' ? 'sent' : 'stopped');
-  if (line && reason === 'ABORT STOP') {
-    var left = Math.max(0, String(line.queued || '').length - String(line.text || '').length);
-    if (left) toast(left + ' character' + (left === 1 ? '' : 's') + ' not sent.');
+function keyerSendById(id) {
+  for (var i = 0; i < keyer.sends.length; i++) {
+    if (keyer.sends[i].id === id) return keyer.sends[i];
   }
-  keyerSendNext();
+  return null;
 }
 
-/* The stored text is the confirmed prefix: what actually went out. The full
- * text stays in `queued`, so a stopped line still reads half-grey. */
-function keyerEndCurrent(kind) {
-  var send = keyer.current;
-  keyer.current = null;
-  ui.sending = null;
-  if (!send) return null;
+/* A wrapping counter that skips ids still queued or on the air. A send's id
+ * is free the moment it is finished, so 255 is far more than the buffer can
+ * hold. */
+function keyerNextId() {
+  for (var i = 0; i < 255; i++) {
+    var id = keyer.nextId;
+    keyer.nextId = id >= 255 ? 1 : id + 1;
+    if (!keyerSendById(id)) return id;
+  }
+  return 1;
+}
+
+function keyerSyncSending() {
+  ui.sending = keyer.sends.length ? { lineId: keyer.sends[0].lineId } : null;
+}
+
+/* The stored text is what actually went out: `ink` says which tokens the
+ * Keyer reported, so a dropped token leaves its own gap grey instead of
+ * sliding the rest of the line left. */
+function keyerInkedText(send) {
+  var out = '';
+  for (var i = 0; i < send.tokens.length; i++) {
+    if (send.ink[i] === '1') out += send.tokens[i].text;
+  }
+  return out;
+}
+
+/* One TXAPP inks one token. seq is counted from the start of this send and
+ * rem says how many tokens follow, so two sends can be outstanding without
+ * either losing track of its own line. */
+function keyerTxApp(p) {
+  if (p.length !== 4) return;
+  var seq = p[1];
+  var rem = p[3];
+  if (seq < 1 || seq > 120 || rem > 120) return;
+  var send = keyerSendById(p[0]);
+  if (!send || seq > send.tokens.length) return;
+
+  send.ink[seq - 1] = '1';
+  var line = keyerLineById(send.lineId);
+  if (line) {
+    line.ink = send.ink.join('');
+    line.text = keyerInkedText(send);
+    if (!line.startedAt) line.startedAt = nowIso();
+    line.endedAt = nowIso();
+    if (ui.screen === 'operate') renderTranscript();
+  }
+  if (rem === 0) keyerFinishSend(send, 'sent');
+}
+
+/* A send ends exactly once: the TXAPP with rem 0, or an ABORT. An id the app
+ * is not tracking is a hand SEND from the monitor, and is left alone. */
+function keyerAbort(id, reason) {
+  var send = keyerSendById(id);
+  if (send) keyerFinishSend(send, 'stopped');
+  /* Stopping or a paddle pre-empt empties the Keyer's queue, so the sends
+   * already on the wire each get their own ABORT. Only the app's own waiting
+   * items need clearing here. */
+  if (reason !== 2 && keyer.pending.length) {
+    keyer.pending = [];
+  }
+}
+
+function keyerError(code, detail) {
+  /* Commands are answered one at a time, and a SEND is answered only when it
+   * is refused, so the newest SEND the app wrote is the one at fault. */
+  if (detail !== CMD.SEND) return;
+  var send = keyer.sends[keyer.sends.length - 1];
+  if (!send) return;
+
+  if (code === 0x07) { // ID_IN_USE: renumber and retry once
+    send.id = keyerNextId();
+    keyerWriteFrame(CMD.SEND, [send.id].concat(send.tokens.map(function (t) { return t.b; })));
+    return;
+  }
+
+  if (code === 0x01) { // NO_SPACE: put it back and wait for a completion
+    keyer.sends.pop();
+    keyer.bytes -= send.cost;
+    keyer.pending.unshift({ lineId: send.lineId, text: send.text, tokens: send.tokens });
+    return;
+  }
+
+  keyerFinishSend(send, 'stopped');
+  toast('The Keyer refused that send — ' +
+    (ERR_NAMES[code] || keyerHex(code)).replace(/_/g, ' ').toLowerCase() + '.');
+}
+
+function keyerFinishSend(send, kind) {
+  var at = keyer.sends.indexOf(send);
+  if (at >= 0) keyer.sends.splice(at, 1);
+  keyer.bytes = Math.max(0, keyer.bytes - send.cost);
 
   var line = keyerLineById(send.lineId);
-  if (!line) return null;
-  if (kind === 'sent') line.text = String(line.queued || '');
-  else line.text = String(line.queued || '').slice(0, send.confirmed);
-  line.endedAt = nowIso();
-  if (!line.startedAt) line.startedAt = line.endedAt;
-  save();
+  if (line) {
+    if (kind === 'sent') {
+      line.text = String(line.queued || '');
+      delete line.ink;
+    } else {
+      line.text = keyerInkedText(send);
+    }
+    line.endedAt = nowIso();
+    if (!line.startedAt) line.startedAt = line.endedAt;
+    save();
+  }
+
+  keyerSyncSending();
+  keyerRender();
   if (ui.screen === 'operate') {
     renderTranscript();
     renderQsoBar();
   }
-  keyerRender();
+  keyerSendNext();
   return line;
+}
+
+/* Abandon every send the app is holding: the confirmed prefix stays, the rest
+ * goes grey, and nothing is left for a completion that will never come. */
+function keyerAbandonSends() {
+  var sends = keyer.sends;
+  var pending = keyer.pending;
+  keyer.sends = [];
+  keyer.pending = [];
+  keyer.bytes = 0;
+  var left = 0;
+
+  sends.forEach(function (send) {
+    var line = keyerLineById(send.lineId);
+    if (!line) return;
+    line.text = keyerInkedText(send);
+    line.endedAt = nowIso();
+    if (!line.startedAt) line.startedAt = line.endedAt;
+    left += Math.max(0, String(line.queued || '').length - String(line.text || '').length);
+  });
+  pending.forEach(function (item) {
+    var line = keyerLineById(item.lineId);
+    if (!line) return;
+    line.text = '';
+    line.endedAt = nowIso();
+    if (!line.startedAt) line.startedAt = line.endedAt;
+    left += String(line.queued || '').length;
+  });
+
+  keyerSyncSending();
+  if (sends.length || pending.length) save();
+  return left;
 }
 
 function keyerEnqueue(items) {
   if (!items || !items.length) return;
-  keyer.queue = keyer.queue.concat(items);
+  if (keyer.state !== 'ready') {
+    /* A send queued as the link goes away is not sent: it stays grey rather
+     * than looking like traffic that went out. */
+    items.forEach(function (item) {
+      var line = keyerLineById(item.lineId);
+      if (!line) return;
+      line.text = '';
+      line.endedAt = nowIso();
+      if (!line.startedAt) line.startedAt = line.endedAt;
+    });
+    save();
+    return;
+  }
+  keyer.pending = keyer.pending.concat(items);
   keyerSendNext();
 }
 
+/* The Keyer's buffer is 512 bytes, so the app writes as many SENDs as fit and
+ * keeps the rest here; a completion frees the room for the next one. */
 function keyerSendNext() {
-  if (keyer.current) return;
-  var item = keyer.queue.shift();
-  if (!item) return;
-  if (keyer.state !== 'ready') {
-    keyer.queue = [];
-    return;
+  var wrote = false;
+  while (keyer.state === 'ready' && keyer.pending.length) {
+    var item = keyer.pending[0];
+    var cost = SEND_COST + item.tokens.length;
+    if (keyer.bytes + cost > QUEUE_BYTES) break;
+    keyer.pending.shift();
+
+    var ink = [];
+    for (var i = 0; i < item.tokens.length; i++) ink.push('0');
+    var send = {
+      id: keyerNextId(),
+      lineId: item.lineId,
+      text: item.text,
+      tokens: item.tokens,
+      ink: ink,
+      cost: cost
+    };
+    keyer.sends.push(send);
+    keyer.bytes += cost;
+
+    var line = keyerLineById(item.lineId);
+    if (line) line.ink = ink.join('');
+    keyerWriteFrame(CMD.SEND, [send.id].concat(item.tokens.map(function (t) { return t.b; })));
+    wrote = true;
   }
-  var tokens = keyerTokens(item.text);
-  if (!tokens) return;
-  keyer.current = { lineId: item.lineId, text: item.text, tokens: tokens, confirmed: 0 };
-  ui.sending = { lineId: item.lineId };
-  keyerRender();
-  keyerWrite('SEND ' + item.text);
+
+  keyerSyncSending();
+  if (wrote) {
+    save();
+    keyerRender();
+    if (ui.screen === 'operate') renderTranscript();
+  }
 }
 
-/* Operator stop: the Keyer's own ABORT is what freezes the line, but the
+/* Operator stop: the Keyer's own ABORT is what freezes each line, but the
  * screen must not wait a round trip to hand the keyboard back. */
 function keyerStopSend() {
-  var line = null;
-  if (keyer.current) {
-    keyerWrite('STOP');
-    line = keyerEndCurrent('stopped');
-  } else {
-    keyerEndCurrent('stopped');
-  }
-  keyer.queue = [];
-  if (line) {
-    var left = Math.max(0, String(line.queued || '').length - String(line.text || '').length);
-    if (left) toast(left + ' character' + (left === 1 ? '' : 's') + ' not sent.');
+  var stopping = keyer.sends.length > 0 || keyer.pending.length > 0;
+  if (keyer.state === 'ready' && keyer.sends.length) keyerWriteFrame(CMD.STOP);
+  var left = keyerAbandonSends();
+  if (left) toast(left + ' character' + (left === 1 ? '' : 's') + ' not sent.');
+  if (stopping) {
+    keyerRender();
+    if (ui.screen === 'operate') renderTranscript();
   }
   focusInput();
+  return stopping;
 }
+
+/* ---------------------------------------------------------------- */
+/* Paddle                                                            */
 
 /* A muted paddle character is not TX text: nothing went out. The operator gets
  * one quiet line about it per mute, and the monitor keeps the rest. */
@@ -468,7 +836,7 @@ function keyerMutedPaddle() {
 /* A paddle character is TX text the app did not queue: it lands in the
  * transcript the moment the Keyer reports it. */
 function keyerPaddle(token) {
-  var text = token === 'SPACE' ? ' ' : (PROSIGNS[token] || token);
+  var text = token;
   if (!text) return;
   var session = activeSession();
   if (!session) return;
@@ -528,4 +896,31 @@ function keyerPaddleFlush() {
     renderTranscript();
     renderQsoBar();
   }
+}
+
+/* The transcript's TX text with its ink: a queued send is all grey, each
+ * TXAPP inks its token, and an ABORT leaves the confirmed part dark. */
+function keyerLineInkHtml(line) {
+  var queued = String(line.queued || '');
+  var ink = String(line.ink || '');
+  var tokens = ink ? keyerTokens(queued) : null;
+
+  if (!tokens || tokens.length !== ink.length) {
+    var sent = String(line.text || '');
+    var rest = queued.slice(sent.length);
+    return esc(sent) + (rest ? '<span class="pending">' + esc(rest) + '</span>' : '');
+  }
+
+  var html = '';
+  var i = 0;
+  while (i < tokens.length) {
+    var on = ink.charAt(i) === '1';
+    var run = '';
+    while (i < tokens.length && (ink.charAt(i) === '1') === on) {
+      run += tokens[i].text;
+      i += 1;
+    }
+    html += on ? esc(run) : '<span class="pending">' + esc(run) + '</span>';
+  }
+  return html;
 }

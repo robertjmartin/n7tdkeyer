@@ -30,6 +30,13 @@ function buildMacroEditors() {
   });
 }
 
+/* Farnsworth is written as a speed, with `off` for the byte that means no
+ * stretching, so the control and the Keyer's CFG read back the same thing. */
+function farnsworthLabel(value) {
+  var wpm = Number(value);
+  return wpm > 0 ? wpm + ' WPM' : 'off';
+}
+
 function renderSettings() {
   var s = db.settings;
   $('#sCall').value = s.myCall;
@@ -38,6 +45,8 @@ function renderSettings() {
   $('#sPort').value = s.keyerPort || '';
   $('#sWpm').value = s.wpm;
   $('#sWpmVal').textContent = s.wpm + ' WPM';
+  $('#sFspd').value = s.farnsworth;
+  $('#sFspdVal').textContent = farnsworthLabel(s.farnsworth);
   $('#sPitch').value = s.pitch;
   $('#sPitchVal').textContent = s.pitch + ' Hz';
   $('#sVol').value = s.volume;
@@ -113,6 +122,12 @@ function bindSettings() {
     save();
     $('#sWpmVal').textContent = db.settings.wpm + ' WPM';
     keyerSetting('SPD ' + db.settings.wpm);
+  });
+  $('#sFspd').addEventListener('input', function (ev) {
+    db.settings.farnsworth = Number(ev.target.value);
+    save();
+    $('#sFspdVal').textContent = farnsworthLabel(db.settings.farnsworth);
+    keyerSetting('FSPD ' + (db.settings.farnsworth > 0 ? db.settings.farnsworth : 'off'));
   });
   $('#sPitch').addEventListener('input', function (ev) {
     db.settings.pitch = Number(ev.target.value);

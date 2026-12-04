@@ -98,15 +98,7 @@ function renderTranscript() {
     var text = document.createElement('span');
     text.className = 'text';
     if (line.dir === 'tx' && line.queued) {
-      var sent = document.createElement('span');
-      sent.textContent = line.text || '';
-      text.appendChild(sent);
-      if (line.queued.length > (line.text || '').length) {
-        var pending = document.createElement('span');
-        pending.className = 'pending';
-        pending.textContent = line.queued.slice((line.text || '').length);
-        text.appendChild(pending);
-      }
+      text.innerHTML = keyerLineInkHtml(line);
     } else {
       text.textContent = line.text;
     }

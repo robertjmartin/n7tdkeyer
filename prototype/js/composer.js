@@ -101,8 +101,10 @@ function logQso() {
 }
 
 /* The whole text is written into the transcript grey the moment it queues, and
- * each TX event from the Keyer inks one more token black — the screen then
- * says this went out, not this was typed and handed over. */
+ * each TXAPP from the Keyer inks one more token black — the screen then says
+ * this went out, not this was typed and handed over. Sends queue: the Keyer
+ * holds a buffer of them and keys one at a time, so several TX lines can be in
+ * flight at once and each keeps its own ink. */
 function sendText(text, source) {
   var session = activeSession();
   if (!session) {
@@ -117,18 +119,15 @@ function sendText(text, source) {
       : 'Keyer is disconnected — choose a port in Settings.');
     return false;
   }
-  if (ui.sending) {
-    toast('A send is already in flight.');
-    return false;
-  }
-  if (!keyerCanSend(value)) {
+
+  /* A send over the token limit is split, and each split SEND is its own
+   * transcript line, so two commands read as two lines. */
+  var chunks = keyerChunks(value);
+  if (!chunks) {
     toast('That text has a character the Keyer cannot send.');
     return false;
   }
-
-  /* A macro over the line limit is split, and each split SEND is its own
-   * transcript line, so two commands read as two lines. */
-  var items = keyerChunks(value).map(function (chunk) {
+  var items = chunks.map(function (chunk) {
     var line = {
       id: uid(),
       sessionId: session.id,
@@ -138,12 +137,12 @@ function sendText(text, source) {
       dir: 'tx',
       src: source || 'typed',
       text: '',
-      queued: chunk,
+      queued: chunk.text,
       band: db.settings.band,
       freqKhz: db.settings.freqKhz
     };
     db.lines.push(line);
-    return { lineId: line.id, text: chunk };
+    return { lineId: line.id, text: chunk.text, tokens: chunk.tokens };
   });
   if (!items.length) return false;
 

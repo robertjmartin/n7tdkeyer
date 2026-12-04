@@ -219,6 +219,7 @@
           </div>
         </div>
         <div class="slider-row"><strong>Speed</strong><input type="range" id="sWpm" min="5" max="50" value="25"><span class="val" id="sWpmVal">25 WPM</span></div>
+        <div class="slider-row"><strong>Farnsworth</strong><input type="range" id="sFspd" min="0" max="50" value="0"><span class="val" id="sFspdVal">off</span></div>
         <div class="slider-row"><strong>Pitch</strong><input type="range" id="sPitch" min="400" max="1000" step="10" value="700"><span class="val" id="sPitchVal">700 Hz</span></div>
         <div class="slider-row"><strong>Volume</strong><input type="range" id="sVol" min="1" max="5" value="3"><span class="val" id="sVolVal">3 / 5</span></div>
         <div class="row" style="margin-top:.7rem">
@@ -243,11 +244,11 @@
         </div>
       </div>
       <p class="small muted" id="syncMeta">Sync — placeholder, no account.</p>
-      <p class="small muted">Raw line monitor, both directions. Hand commands: <code>ID?</code>, <code>PING</code>, <code>CFG?</code>, <code>SPD 30</code>, <code>STOP</code>, <code>SEND TEST</code>.</p>
+      <p class="small muted">Raw frame monitor, both directions. Hand commands: <code>ID</code>, <code>PING</code>, <code>CFG</code>, <code>SPD 30</code>, <code>FSPD 15</code>, <code>STOP</code>, <code>SEND TEST</code>.</p>
       <div class="diag-log" id="diagLog"></div>
       <form class="diag-send" id="diagForm" autocomplete="off">
         <span class="prompt">&gt;</span>
-        <input id="diagInput" placeholder="ID? · CFG? · SPD 30 · SEND TEST" spellcheck="false">
+        <input id="diagInput" placeholder="ID · CFG · SPD 30 · SEND TEST" spellcheck="false">
         <button type="submit" class="btn">Send</button>
       </form>
     </section>
