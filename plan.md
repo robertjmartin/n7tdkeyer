@@ -2,7 +2,7 @@
 
 A fully transcribing logging system for CW (morse code) radio operation. Two parts:
 
-- **N7TD Logger** — a PC/phone/tablet application. Runs in the browser on desktop, inside a mobile shell on Android.
+- **N7TD Logger** — a PC/phone/tablet application. Runs in Chromium in the browser, on desktop and on Android alike; an installed Android shell is a later path, not a v1 one.
 - **N7TD Keyer** — a small AVR hardware project that sends morse automatically, accepts an iambic paddle, and reports every character it keys back to the Logger. Built two ways from one circuit and one firmware: a **Nano build** (ATmega328P, assembled on a breadboard or protoboard from a Nano already in the parts box) and a **PCB build** (ATtiny3224 on a custom board). Both are supported long-term; neither replaces the other.
 
 The Logger can be used alone (typing only). The Keyer can be used alone as a standalone iambic keyer with sidetone. Together they produce a complete transcript of both sides of every contact, which is the thing no existing logger does.
@@ -58,7 +58,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 | Area | Decision |
 | --- | --- |
 | Logger stack | HTML / CSS / TypeScript core interface, single codebase |
-| Logger targets | Desktop browsers + Android; wrapped in a mobile app shell later |
+| Logger targets | **Chromium only:** Chrome or Edge on Windows, Linux or macOS, and **Chrome on Android**. The installed Android shell comes later. No Firefox, no Safari, no iOS |
 | Prototype stack | Plain HTML/CSS/JS with no build step and raw IndexedDB; a clickable design reference, distinct from the TypeScript app |
 | Local storage | Local-first and offline-complete — **the device is the record, and an export is the backup** |
 | V1 activity | POTA and SOTA — same exchange, one shared QSO model; other activities later |
@@ -113,7 +113,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 - Sharing a logbook between operators, team or club logs, invitations, or live collaboration between devices.
 - Web dashboard, leaderboards, or any online view of the log.
 - Uploading the log anywhere: POTA and SOTA get a file the operator uploads by hand.
-- Keyer support on iOS.
+- iOS and iPadOS in any form, every non-Chromium browser (Firefox, Safari, Samsung Internet), and Android WebView — the last of which is why a future shell needs a native USB host instead of the browser's serial path.
 - Shortwave-listener or SWL logging modes.
 - Assembled or sold hardware. Board files are published; builders order and assemble their own.
 - Spotting of any kind, and any network call to POTA or SOTA — no self-spotting, no spot feeds, no SOTA API. The app makes no network calls at all.
@@ -137,7 +137,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
                      │  Serial abstraction
         ┌────────────┴────────────┐
         │                         │
-   WebSerial (desktop Chromium)   Capacitor USB host (Android)
+   WebSerial (desktop + Android)    Capacitor USB host (later)
         │                         │
         └────────────┬────────────┘
                      │ USB virtual COM, 19200 8N1, binary frames
@@ -152,22 +152,21 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 
 The serial abstraction is the important seam: the app's protocol layer never touches `navigator.serial` directly. Two adapters implement one interface (`open`, `write`, `onFrame`, `close`):
 
-1. **WebSerialAdapter** — desktop Chromium only (Chrome, Edge, Opera). Chrome on Android also supports WebSerial, but it is not offered in v1.
-2. **CapacitorUsbSerialAdapter** — Android shell, native USB host via a Capacitor/Cordova USB-serial plugin wrapping `usb-serial-for-android`.
+- **WebSerialAdapter** — every v1 platform: Chrome and Edge on desktop (Opera is Chromium but untested) and Chrome on Android 148+. One implementation, no platform branch.
+- **CapacitorUsbSerialAdapter** — post-v1: the installed shell, native USB host via a Capacitor/Cordova plugin wrapping `usb-serial-for-android`, for the phones whose browser lists no port.
 
-`navigator.serial` is unavailable in Firefox and Safari and on iOS under every browser engine. That is the entire reason for the adapter layer, and the reason iOS is typing-only. What travels over the cable is specified in [`keyer_protocol_v2.md`](keyer_protocol_v2.md).
+`navigator.serial` has been in desktop Chromium since 89 and in Chrome on Android since 148, so the browser path covers every v1 platform and the shell is a fallback rather than a foundation. It is **not** in Android WebView, which is what a shell would embed — that is the one thing the second adapter buys, and it is why the shell is deferred: it would have to re-solve USB access natively to reach the same place Chrome already reaches. What travels over the cable is specified in [`keyer_protocol_v2.md`](keyer_protocol_v2.md).
 
-### Platform capability matrix
+### Supported platforms
 
-| Platform | Typing | Keyer (serial) | Local log | ADIF export | Session audio |
-| --- | --- | --- | --- | --- | --- |
-| Desktop Chrome/Edge | Yes | Yes (WebSerial) | Yes | Yes | Yes |
-| Desktop Firefox/Safari | Yes | No | Yes | Yes | Yes |
-| Android (installed shell) | Yes | Yes (USB host, OTG cable) | Yes | Yes | Yes (foreground) |
-| Android (browser) | Yes | Not in v1 | Yes | Yes | Yes (foreground) |
-| iOS / iPadOS | Yes | No | Yes | Yes | Yes (foreground) |
+| Platform | Keyer (serial) | Session audio | Setup difference |
+| --- | --- | --- | --- |
+| Windows 10/11 — Chrome, Edge | Yes (WebSerial) | Yes | CH340 needs WCH's signed driver unless Windows Update already installed it |
+| Linux — Chrome, Edge | Yes (WebSerial) | Yes | `ch341` is in the kernel; the user must be in `dialout`/`uucp`, or a udev rule opened for `/dev/ttyUSB*` |
+| macOS 11+ — Chrome, Edge | Yes (WebSerial) | Yes | WCH's signed CH34x package; Apple Silicon asks for the accessory to be approved |
+| Android — Chrome 148+ | Yes **where the phone lists the port** | Yes (foreground) | Real HTTPS origin, OTG adapter, per-device USB permission prompt. Chrome enumerates USB ports only where the phone's Android Serial API provides them, so the list can be empty; the post-v1 shell closes that gap |
 
-Session audio costs nothing per platform: it is `getUserMedia` and `MediaRecorder` inside the same WebView, and the only real difference is that mobile recording is tied to the app being in the foreground. iOS gets the log and the audio and still never gets the Keyer.
+**The OS changes the install, not the app.** One Chromium feature set runs unchanged on all three desktop systems — same WebSerial, same `MediaRecorder`, same IndexedDB, same Opus encoder bundled with the browser — so there is no per-OS code and no per-OS audio format. What differs is the serial driver above and the audio routing: a USB sound card or line-in behaves identically everywhere, but *loopback* capture does not, because Windows needs a Stereo Mix device that the sound driver may not offer, Linux has a monitor source, and macOS needs a virtual audio device. That is a setup note for the operator, not a branch in the app. Session audio itself costs nothing per platform: it is `getUserMedia` and `MediaRecorder` on the same engine, with the only real difference being that mobile recording is tied to the app being in the foreground. Android is the one place the platform leaks through: Chrome lists a USB port only where the phone's Android Serial API provides one — a limited device set in 2026 — so the Android keyer is detected at runtime and the app stays complete without it, which is exactly the gap the later shell closes.
 
 ---
 
@@ -188,8 +187,8 @@ ADIF 3.1.4 + transcript sidecar, round-trip import. Validated against an ADIF ch
 **M4 — PCB build**
 KiCad schematic and layout for the ATtiny3224 board, then bring-up on the Arduino build via megaTinyCore: fuses, UPDI, CH340C and USB-C, opto, sidetone, auto-reset jumper. Order five boards — the first spin will have errata. This adds the second supported build; it does not retire the first.
 
-**M5 — Android shell**
-Capacitor wrapper, USB host serial adapter, both runtime permission flows (USB and microphone), OTG cable test on a real phone.
+**M5 — Android browser**
+Installable PWA over HTTPS (manifest, service worker, offline first load), the phone layout, microphone permission and foreground recording on Chrome Android, and the keyer where the phone offers it: OTG adapter, per-device USB permission prompt, and a plain typing-only state when no port is listed. Tested on at least two phones, one of them cheap. The Capacitor shell is explicitly not in this milestone.
 
 **M6 — Session audio**
 Record the session in takes and let the operator hear any line back: recording that can pause and resume, a take id and offsets on every TX and RX line and a span list on every QSO, playback of a line or a whole QSO between contacts, and audio export per session and per QSO. Audio is local-only, never uploaded, and never on the operating path. Success criterion: fix a real mis-copied callsign by listening to its line, and 30 minutes of session audio under 2.5 MB on the target phone — both measured on one real 30-minute take, its byte count read back from IndexedDB and from the exported file rather than estimated, because `audioBitsPerSecond` is only a hint — with the app still complete when recording is switched off. How it is captured, stored, padded and played, and what a take's notice lines say, are in [`logger.md`](logger.md); the review loop and the settings that shape it are in [`loggerUI.md`](loggerUI.md).
@@ -203,6 +202,9 @@ Add `platform/avr` alongside the Arduino backends: same HAL, same `core/`, same 
 **M9 — Open-source release**
 Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide for each build, flashing and fuse instructions per build, and the protocol spec.
 
+**Later (post-v1) — Android shell**
+Capacitor wrapper plus a native USB-host serial adapter, for phones whose browser lists no port. Adds no UI and no protocol: it implements the same adapter interface, so everything above it is unchanged.
+
 ---
 
 ## Risks
@@ -210,7 +212,7 @@ Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide f
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | Board resets on serial connect (DTR) — Rev A | App sees a silent port on every connect | `READY`/`ID` handshake with 2 s retry. A permanent property of the Nano build, not a bug to fix; Rev B has a jumper that disables auto-reset |
-| CH340C driver support varies by OS | Users can't connect at all | It is the best-supported cheap bridge on Windows and Linux; macOS may need a driver. Document install links, and keep the optional UART header so a different dongle works without a respin |
+| CH340C driver support varies by OS | Users can't connect at all | Windows and macOS need WCH's signed driver; Linux has `ch341` in the kernel but needs the user in `dialout`/`uucp` or a udev rule. Ship the WCH link in the build guide and keep the optional UART header so another dongle works without a respin. Rev D's native USB would remove the driver on every desktop OS |
 | Bad fuse bits brick the chip | A builder's board won't boot | Chip is soldered, so this is rework: fuse values documented and scripted, UPDI header always fitted, spares in the kit |
 | Rev B first spin has errata | Rework or a second order | 0 Ω jumpers on the opto drives, test points, spare GPIO broken out, five boards ordered |
 | Internal oscillator tolerance vs UART — Rev B | Framing errors, dropped characters | 19200 leaves a wide margin; Rev A has a crystal and cannot show this. Verify Rev B over temperature; a crystal footprint can be added later with no firmware change |
@@ -224,12 +226,12 @@ Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide f
 | Sidetone/ground loop noise | Annoying at best, RF at worst | Opto isolation on the key line, short leads, ferrite if needed |
 | Paddle preemption mid-send feels wrong | Operator fights the keyer | Abort-and-hand-over is standard; make the abort visible (LED + `ABORT`) |
 | Rig has no break-in or VOX | Key line closes but the transmitter never keys | Document the rig menu setting; the keyer behaves like a straight key, so any rig that works with a straight key works here |
-| Android USB permission/OTG quirks per device | M5 slips | Test on at least two phones, one cheap one; keep desktop primary |
-| iOS never gets keyer support | Phone field use is typing-only | Accepted; typing-only is a complete logging app |
+| Android lists no serial port | The keyer — the reason this app exists — is unavailable on most phones in v1 | Chrome enumerates USB ports only where the phone's Android Serial API provides them, a limited device set in 2026. Detect at runtime, say so plainly, keep logging and audio fully usable, test two phones in M5, and let the post-v1 shell close the gap |
+| Android WebView has no WebSerial | A shell can never reuse the browser's serial path | Accepted; the shell brings its own USB host through the same adapter interface, which is why it is deferred rather than free |
 | IndexedDB eviction / lost log | Lost activation | `persist()`, export nudge, sidecar is a backup by default |
 | Transcript volume | UI jank on long sessions | Virtualize the transcript list; cap render window |
 | Audio/log clock drift | Clicking a line plays the wrong second, and the error grows through a long session | Chunk starts come from the recorder's own `BlobEvent.timecode` and line offsets from the audio clock that feeds the encoder, stored as milliseconds from the take's first sample — never from `performance.now()` and never as an absolute timestamp |
-| WebView recording dies when backgrounded or the screen sleeps | A four-hour activation loses its audio after the screen locks | Audio records in the foreground only, with a visible indicator and a take that ends with a recorded reason (`interrupted`, or `app-closed` for a take the next start has to close); the operator resumes into a new take and a notice line explains the gap. If field use demands more, the escape hatch is a foreground service in the Android shell, not a native rewrite |
+| Chrome or WebView recording dies when backgrounded or the screen sleeps | A four-hour activation loses its audio after the screen locks | Audio records in the foreground only, with a visible indicator and a take that ends with a recorded reason (`interrupted`, or `app-closed` for a take the next start has to close); the operator resumes into a new take and a notice line explains the gap. If field use demands more, the escape hatch is a foreground service in the Android shell, not a native rewrite |
 | Audio bloat and eviction pressure | Recordings evict the log, or stall it, by sharing one quota | Audio lives in its own object store outside the log's record set, is flushed off the main thread in short chunks, never blocks a transcript write, and can be pruned per session |
 | Editing an RX line breaks transcript immutability | A correction conflicts with append-only lines, or loses the copy the operator actually made | Corrections are appended revision records that supersede a line, with the original kept and retrievable, so the rule that a transcript line's stored copy is never rewritten still holds |
 | The mic does not hear the receiver | Audio exists but cannot deliver on the feature — muffled speaker-through-the-table copy is not enough to check a callsign | Device selection on desktop (line-in or stereo mix), documented phone placement, and verified on real hardware at M6 |
@@ -257,7 +259,7 @@ These are additions made while filling out the plan. Cut anything that is scope 
 
 | Decision | Why it is open | When it must be settled |
 | --- | --- | --- |
-| Android USB-serial plugin | Community plugins vary in quality and maintenance | M5 |
+| Android USB-serial plugin (post-v1 shell) | Community plugins vary in quality and maintenance | when the shell starts, after v1 |
 | Storage engine (IndexedDB vs SQLite/WASM) | IndexedDB recommended for v1; revisit at volume | M2, revisit post-v1 |
 | Prosign set (`AR`, `SK`, `BT`, `KN`, `BK`, others) | Those five are specified in the protocol; `0x06–0x1F` stays reserved for more | M1 |
 | Whether Keyer should also emit raw paddle element events | Would help future audio/timing analysis, adds protocol noise | M1 |
