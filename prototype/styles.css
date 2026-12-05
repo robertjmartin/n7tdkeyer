@@ -401,6 +401,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .line.qso-start.qso-end { border-radius: .35rem; }
 .line.dir-tx .text { color: var(--tx-text); }
 .line.dir-tx .text .pending { color: #a9a49a; }
+/* Aborted before it was sent: the rest of a stopped send, not a queue. */
+.line.dir-tx .text .unsent { color: #c0503f; }
 .line.dir-rx .text { color: var(--rx-text); }
 .line.dir-nt .text { color: var(--nt-text); font-style: italic; }
 .line.is-opener .gutter { color: var(--ink); font-weight: 700; }
@@ -587,6 +589,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   color: var(--tx-text);
 }
 .pane-text .pending { color: #a9a49a; }
+.pane-text .unsent { color: #c0503f; }
 
 /* ---------------------------------- sessions ------------------------------- */
 

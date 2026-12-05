@@ -659,10 +659,12 @@ function keyerAbort(id, reason) {
   var send = keyerSendById(id);
   if (send) keyerFinishSend(send, 'stopped');
   /* Stopping or a paddle pre-empt empties the Keyer's queue, so the sends
-   * already on the wire each get their own ABORT. Only the app's own waiting
-   * items need clearing here. */
-  if (reason !== 2 && keyer.pending.length) {
-    keyer.pending = [];
+   * already on the wire each get their own ABORT. The app's own waiting items
+   * lose their send too: they must not stay grey as if still queued. */
+  if (reason !== 2 && keyerDropPending()) {
+    keyerSyncSending();
+    keyerRender();
+    if (ui.screen === 'operate') renderTranscript();
   }
 }
 
@@ -701,8 +703,11 @@ function keyerFinishSend(send, kind) {
     if (kind === 'sent') {
       line.text = String(line.queued || '');
       delete line.ink;
+      delete line.aborted;
     } else {
       line.text = keyerInkedText(send);
+      /* A stopped send leaves the rest of its text unsent for good. */
+      if (line.text.length < send.tokens.length) line.aborted = true;
     }
     line.endedAt = nowIso();
     if (!line.startedAt) line.startedAt = line.endedAt;
@@ -719,13 +724,34 @@ function keyerFinishSend(send, kind) {
   return line;
 }
 
+/* Items waiting for queue space that the Keyer will never key: nothing went
+ * out, so their lines go light red rather than grey with no send behind
+ * them. Returns how many characters were lost. */
+function keyerDropPending() {
+  var pending = keyer.pending;
+  keyer.pending = [];
+  var left = 0;
+
+  pending.forEach(function (item) {
+    var line = keyerLineById(item.lineId);
+    if (!line) return;
+    line.text = '';
+    line.aborted = true;
+    line.endedAt = nowIso();
+    if (!line.startedAt) line.startedAt = line.endedAt;
+    left += String(line.queued || '').length;
+  });
+
+  if (pending.length) save();
+  return left;
+}
+
 /* Abandon every send the app is holding: the confirmed prefix stays, the rest
- * goes grey, and nothing is left for a completion that will never come. */
+ * goes light red as aborted, and nothing is left for a completion that will
+ * never come. */
 function keyerAbandonSends() {
   var sends = keyer.sends;
-  var pending = keyer.pending;
   keyer.sends = [];
-  keyer.pending = [];
   keyer.bytes = 0;
   var left = 0;
 
@@ -733,33 +759,28 @@ function keyerAbandonSends() {
     var line = keyerLineById(send.lineId);
     if (!line) return;
     line.text = keyerInkedText(send);
+    if (line.text.length < send.tokens.length) line.aborted = true;
     line.endedAt = nowIso();
     if (!line.startedAt) line.startedAt = line.endedAt;
     left += Math.max(0, String(line.queued || '').length - String(line.text || '').length);
   });
-  pending.forEach(function (item) {
-    var line = keyerLineById(item.lineId);
-    if (!line) return;
-    line.text = '';
-    line.endedAt = nowIso();
-    if (!line.startedAt) line.startedAt = line.endedAt;
-    left += String(line.queued || '').length;
-  });
+  left += keyerDropPending();
 
   keyerSyncSending();
-  if (sends.length || pending.length) save();
+  if (sends.length) save();
   return left;
 }
 
 function keyerEnqueue(items) {
   if (!items || !items.length) return;
   if (keyer.state !== 'ready') {
-    /* A send queued as the link goes away is not sent: it stays grey rather
-     * than looking like traffic that went out. */
+    /* A send queued as the link goes away is not sent: it goes light red
+     * rather than looking like traffic that went out. */
     items.forEach(function (item) {
       var line = keyerLineById(item.lineId);
       if (!line) return;
       line.text = '';
+      line.aborted = true;
       line.endedAt = nowIso();
       if (!line.startedAt) line.startedAt = line.endedAt;
     });
@@ -899,16 +920,18 @@ function keyerPaddleFlush() {
 }
 
 /* The transcript's TX text with its ink: a queued send is all grey, each
- * TXAPP inks its token, and an ABORT leaves the confirmed part dark. */
+ * TXAPP inks its token, and a stopped send leaves the confirmed part dark
+ * with the rest light red — that text was aborted before it was sent. */
 function keyerLineInkHtml(line) {
   var queued = String(line.queued || '');
   var ink = String(line.ink || '');
   var tokens = ink ? keyerTokens(queued) : null;
+  var restClass = line.aborted ? 'unsent' : 'pending';
 
   if (!tokens || tokens.length !== ink.length) {
     var sent = String(line.text || '');
     var rest = queued.slice(sent.length);
-    return esc(sent) + (rest ? '<span class="pending">' + esc(rest) + '</span>' : '');
+    return esc(sent) + (rest ? '<span class="' + restClass + '">' + esc(rest) + '</span>' : '');
   }
 
   var html = '';
@@ -920,7 +943,7 @@ function keyerLineInkHtml(line) {
       run += tokens[i].text;
       i += 1;
     }
-    html += on ? esc(run) : '<span class="pending">' + esc(run) + '</span>';
+    html += on ? esc(run) : '<span class="' + restClass + '">' + esc(run) + '</span>';
   }
   return html;
 }
