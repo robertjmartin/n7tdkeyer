@@ -194,7 +194,7 @@ The contract is by **role**. Port assignments are chosen in the schematic and re
 | Abort button *(reserved)* | input, pull-up | 1 | Not populated in v1 |
 | Key opto drive | output | 1 | |
 | Status LED | output | 1 | Sending / stopped / error |
-| Sidetone | output | 1 | **Must be a PWM-capable timer output** — TCA0 on Rev B, Timer1 on Rev A. Volume is duty cycle. Phones need no pin: the jack switches them |
+| Sidetone | output | 1 | **Must be a PWM-capable timer output** — TCA0 on Rev B, Timer1 on Rev A. Volume is duty cycle. Phones need no pin: on Rev B the jack switches them, and Rev A has no phones jack at all |
 | Serial TX / RX | output / input | 2 | USART0 |
 | UPDI | — | 1 | PA0, reserved from day one |
 | Spare | — | 3 | Broken out to pads |
@@ -234,9 +234,9 @@ The upside of having both builds is that this difference gets exercised continuo
 
 ### Sidetone and phones
 
-- **Sidetone**: timer-output pin → 4.7 kΩ → 2N3904 base, with 10 kΩ base-to-ground so the buzzer stays silent while the MCU is in reset. Its TO-92 pinout is E-B-C, and the Rev D footprint and net map are wired for that. Emitter to ground; collector → 100 Ω → passive 12 mm piezo disc → 5 V. The piezo is a capacitor, not a load, so it draws current only on the switching edges — the series resistor tames those spikes and the transistor keeps them off the MCU pin entirely.
+- **Sidetone**: timer-output pin → 4.7 kΩ → 2N3904 base, with 10 kΩ base-to-ground so the buzzer stays silent while the MCU is in reset. Its TO-92 pinout is E-B-C, and the Rev A schematic and the Rev D footprint and net map are wired for that. Emitter to ground; collector → 100 Ω → passive 12 mm piezo disc → 5 V. The piezo is a capacitor, not a load, so it draws current only on the switching edges — the series resistor tames those spikes and the transistor keeps them off the MCU pin entirely.
 - **Volume is set in software**, by the duty cycle of the tone timer rather than a pot: 50 % duty is full, and shorter pulses move the disc less. The transistor does **not** add level by itself — at 5 V the disc's output is set by the supply. A real increase means a resonant cavity behind the disc in the enclosure, or a bridge-tied drive; what the transistor buys is drive capability and a clean edge.
-- **Phones jack**: a 3.5 mm **switched** (break-contact) jack does the routing mechanically. The tone signal goes to the jack's common contact; the normally-closed contact feeds the piezo driver, and the plug's tip and ring get the signal through 470 Ω + 10 µF (tip and ring tied together, dual mono). Plugging in physically disconnects the buzzer — **no GPIO, no parts, no software, and no way for the state to disagree with reality**. The 10 µF cap is not optional: phones would otherwise sit at 2.5 V DC. The 470 Ω sets the level and makes the cap's corner frequency inaudible at 3 kHz, and holds peak current to a few mA. **Rev D omits this jack** and drives the piezo from the sidetone pin directly — see the Rev D notes above.
+- **Phones jack**: a 3.5 mm **switched** (break-contact) jack does the routing mechanically. The tone signal goes to the jack's common contact; the normally-closed contact feeds the piezo driver, and the plug's tip and ring get the signal through 470 Ω + 10 µF (tip and ring tied together, dual mono). Plugging in physically disconnects the buzzer — **no GPIO, no parts, no software, and no way for the state to disagree with reality**. The 10 µF cap is not optional: phones would otherwise sit at 2.5 V DC. The 470 Ω sets the level and makes the cap's corner frequency inaudible at 3 kHz, and holds peak current to a few mA. **Rev A and Rev D omit this jack**: the piezo is the only sound output, driven from the sidetone pin through the 4.7 kΩ / 10 kΩ base stage above, and the two 470 Ω / 10 µF pairs go with it.
 
 ---
 
@@ -252,14 +252,11 @@ The upside of having both builds is that this difference gets exercised continuo
 | 1 | 330 Ω resistor | Opto LED current limit |
 | 1 | 3.5 mm mono jack | Radio key line |
 | 1 | 3.5 mm stereo jack | Paddle input |
-| 1 | Passive piezo disc (12 mm) | Built-in sidetone |
-| 1 | BC547 NPN | Piezo driver |
+| 1 | Passive piezo disc (12 mm) | Built-in sidetone — the build's only sound output |
+| 1 | 2N3904 NPN (TO-92) | Piezo driver, E-B-C pinout |
 | 1 | 4.7 kΩ resistor | Base resistor |
 | 1 | 10 kΩ resistor | Base pull-down, keeps it silent during reset |
 | 1 | 100 Ω resistor | Piezo series resistor |
-| 1 | 3.5 mm stereo jack, switched | Phones, dual mono; disconnects the buzzer |
-| 2 | 470 Ω resistor | Phones level, one per channel |
-| 2 | 10 µF capacitor | Phones DC block, one per channel |
 | 1 | Enclosure | Project box |
 | — | USB cable | Host to Keyer |
 

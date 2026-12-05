@@ -83,7 +83,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 | Keyer serial speed | 19200 baud, 8N1 on both builds — several seconds per 20-character line, so bandwidth is irrelevant, and it leaves margin for Rev B's internal oscillator |
 | Keyer firmware | One C++ codebase behind a hardware abstraction layer, running on both builds. Arduino framework on both; the bare `avr-gcc` port is optional hardening, not a release gate |
 | Macro ownership | App owns all macros; Keyer keys text and reports paddle characters |
-| Keyer extras | Built-in sidetone plus a switched phones jack. No speed pot, no mode switch in v1 |
+| Keyer extras | Built-in sidetone. The PCB build (Rev B) adds a switched phones jack; Rev A and Rev D are piezo-only. No speed pot, no mode switch in v1 |
 | Radio interface | One key line, like a straight key — the radio does its own transmit switching (break-in, semi break-in, or VOX); no PTT line |
 | Location reference | One generic ref field — "my ref" and "their ref"; **format-only validation**, no bundled lists, no name lookup |
 | Frequency | Manual band/frequency entry; no CAT |
