@@ -7,7 +7,7 @@ A fully transcribing logging system for CW (morse code) radio operation. Two par
 
 The Logger can be used alone (typing only). The Keyer can be used alone as a standalone iambic keyer with sidetone. Together they produce a complete transcript of both sides of every contact, which is the thing no existing logger does.
 
-An optional account syncs the log to a server, so the log survives a lost phone or a wiped browser profile and follows the operator to a second device. The local log stays authoritative; sync is a background copy, never a place a QSO has to pass through.
+The log lives on the device. Export is the backup and it is one tap — an ADIF per ref plus a transcript sidecar — so losing the phone costs an activation only if nobody exported it.
 
 ---
 
@@ -18,11 +18,10 @@ An optional account syncs the log to a server, so the log survives a lost phone 
 | `plan.md` | This file — scope, decisions, architecture, milestones, risks | Starting anything |
 | [`logger.md`](logger.md) | Operating states, data model, storage, export, POTA/SOTA rules, macros | Working on the app |
 | [`loggerUI.md`](loggerUI.md) | Screens, keybindings, transcript rendering, connection state | Working on the app's interface |
-| [`sync.md`](sync.md) | Accounts, sync protocol, conflict rules, server model, privacy, self-hosting | Working on accounts or sync |
 | [`keyer_protocol_v2.md`](keyer_protocol_v2.md) | The serial contract: framing, commands, events | Touching either end of the cable |
 | [`keyerHW.md`](keyerHW.md) | Circuit, pin contract, timers, BOM, mechanical | Building or laying out the board |
 | [`keyerFW.md`](keyerFW.md) | Layers, HAL, portability rules, build targets, tests | Writing keyer code |
-| [`prototype/`](prototype/index.html) | Clickable prototype: plain HTML/CSS/JS with no build step. Sessions, transcript, QSO bar, Log, Settings and Diagnostics; the Keyer over WebSerial (or a simulated adapter behind the same interface), sync simulated | Seeing the interface before building it |
+| [`prototype/`](prototype/index.html) | Clickable prototype: plain HTML/CSS/JS with no build step. Sessions, transcript, QSO bar, Log, Settings and Diagnostics; the Keyer over WebSerial (or a simulated adapter behind the same interface) | Seeing the interface before building it |
 
 Two rules keep the split honest:
 
@@ -61,11 +60,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 | Logger stack | HTML / CSS / TypeScript core interface, single codebase |
 | Logger targets | Desktop browsers + Android; wrapped in a mobile app shell later |
 | Prototype stack | Plain HTML/CSS/JS with no build step and raw IndexedDB; a clickable design reference, distinct from the TypeScript app |
-| Local storage | Local-first, offline-complete — **the local log is the record, the server is a copy** |
-| Accounts | Optional in v1: email + password, one account per operator, no sharing |
-| Cloud sync | **V1 feature.** QSOs, sessions, transcript lines, and station settings sync to a server so the log survives a lost device and follows the operator. Never on the operating path — see [`sync.md`](sync.md) |
-| Sync stack | A small self-hostable Node/TypeScript API (Better Auth) over Postgres (Neon hosted, or any Postgres when self-hosted); Resend for verification and reset email. No single-vendor backend |
-| Sync conflicts | Last-write-wins per record, `device_id` as deterministic tie-break, append-only transcript lines never conflict (an RX correction is an appended revision, resolved like any other record), deletes are tombstones. No field-level merge, no E2E encryption in v1 |
+| Local storage | Local-first and offline-complete — **the device is the record, and an export is the backup** |
 | V1 activity | POTA and SOTA — same exchange, one shared QSO model; other activities later |
 | Received CW input | Manual typing only in v1; no audio decode |
 | Keyer link | USB serial, binary framed protocol, wire version `0x01` — the line-based ASCII draft was never released |
@@ -90,7 +85,7 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 | QSO commit | Explicit "Log QSO" action only; no auto-detection of end of QSO |
 | Operating input | **One text field, keyboard first.** No tabbing and no second input field on the Operate screen — the RX correction editor is the one transient exception, entered by chord, never by traversal; call, RSTs and ref are parsed from the transcript — the RST typed with `KK7BBE 559` + `Ctrl+Enter` is the report sent, later RX lines carry the report received, and `N` counts as `9` (`5NN` is kept in the transcript, stored and exported as `599`) — and `Ctrl+Enter` both opens and logs the QSO. `Ctrl`+`Shift`+`Enter` files a line as a note (`NT`), parsed like RX for the ref and report but never sent |
 | Transcript export | Sidecar file; ADIF stays clean and standard |
-| Session audio | **V1, and the headline feature.** Narrowband takes (8 kHz mono Opus, 8–10 kbps — roughly 2 MB per half hour), captured with browser DSP disabled, chunked and indexed for seeking. Recording can be paused and resumed: each pause ends a take and each resume starts a new one, so a break costs nothing and no offset is rebased. QSO marks and every TX and RX line's first and last keystroke are stored as a take id plus offsets from that take's start, never as wall-clock deltas. `NT` lines are notes and carry no audio offset. RX corrections are appended revisions, never rewrites. Local-only: never synced; exportable per session and per QSO. A dictaphone for checking copy, never an audio decoder |
+| Session audio | **V1, and the headline feature.** Opus mono takes at 8–10 kbps in a 48 kHz container (roughly 2 MB per half hour), captured with browser DSP disabled, chunked every second and indexed for seeking. Recording can be paused and resumed: each pause ends a take and each resume starts a new one, so a break costs nothing and no offset is rebased. QSO marks and every line's audio window — first and last keystroke on RX, actual key-down to key-up on TX, read from the Keyer's own confirmations — are stored as a take id plus offsets from that take's start, never as wall-clock deltas; a stored span is the copy window, and playback and clips widen it by a settable padding either side. `NT` lines are notes and carry no audio offset. Every recording start and stop writes an app-authored notice line into the transcript — a fourth direction that is never parsed, never carries audio and never reaches ADIF — so a log read months later says which parts have audio and why a gap happened. RX corrections are appended revisions, never rewrites. Local-only: never uploaded; exportable per session and per QSO, with the export's extension read from the take's stored `mimeType` (`.webm`, `.m4a`, `.ogg`) rather than the codec's name. Playback is available only with recording paused, so a take never records its own review. A dictaphone for checking copy, never an audio decoder |
 | Build audience | Open-source DIY project — BOM, schematic, KiCad board files, Gerbers, documented firmware |
 
 ---
@@ -105,8 +100,8 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 - Capture paddle sending as text, character by character.
 - Run a POTA or SOTA activation: CQ calls, ref-to-ref contacts (park-to-park, summit-to-summit), hunt replies, RST exchange, log and move to the next caller.
 - Produce a clean ADIF 3.1.4 file uploadable to POTA or SOTA, plus a sidecar transcript that round-trips back into the app.
-- Create an account and sync the log, so a lost phone or a wiped browser profile does not lose an activation, and a second device picks up where the first stopped.
-- Work with no internet connection anywhere in the flow — including signed out, mid-sync, and with sync switched off.
+- Survive losing the device: the log is one export away from being safe, and the export nudge makes that hard to forget.
+- Work with no network at all. There is nothing to sign into and nothing to call, so offline is the only mode rather than a mode that has to be tested.
 - Be buildable by another ham either way: from a parts list and a Nano they already own, or from the published BOM, schematic, KiCad board files and Gerbers for the custom PCB.
 
 ### Explicit non-goals for v1
@@ -115,14 +110,13 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
 - CAT / rig control, or reading frequency from the radio.
 - Contest operation, serial numbers, Cabrillo export.
 - Field Day, contest, or general ragchew-specific macros.
-- Sharing a logbook between accounts, team or club logs, invitations, live multi-device collaboration (devices converge on the next sync, not in real time).
-- Web dashboard, leaderboards, or any server-side view of the log beyond a restore and an export.
-- Social or passwordless sign-in, passkeys, MFA.
-- Syncing anything to POTA or SOTA: the server stores the log, it never uploads it onward.
+- Sharing a logbook between operators, team or club logs, invitations, or live collaboration between devices.
+- Web dashboard, leaderboards, or any online view of the log.
+- Uploading the log anywhere: POTA and SOTA get a file the operator uploads by hand.
 - Keyer support on iOS.
 - Shortwave-listener or SWL logging modes.
 - Assembled or sold hardware. Board files are published; builders order and assemble their own.
-- Spotting of any kind, and any network call to POTA or SOTA — no self-spotting, no spot feeds, no SOTA API. The optional account sync is the only network traffic the app generates, and it only ever talks to the log's own server.
+- Spotting of any kind, and any network call to POTA or SOTA — no self-spotting, no spot feeds, no SOTA API. The app makes no network calls at all.
 
 ---
 
@@ -156,16 +150,6 @@ Activity-specific messages (POTA and SOTA) are macros owned by the app, so they 
             └──────────────────┘
 ```
 
-The sync service sits beside the app and outside every operating path. Local logging never waits for it:
-
-```
-  Logger app ──HTTPS, gzipped batches──►  Sync API (Node/TS + Better Auth)  ──►  Postgres
-      ▲                                        │
-      └──── pull: records newer than cursor ◄──┘        deployed by the maintainer, or self-hosted
-```
-
-A device with no account, no network, or a dead server is a complete logging app. The contract is in [`sync.md`](sync.md).
-
 The serial abstraction is the important seam: the app's protocol layer never touches `navigator.serial` directly. Two adapters implement one interface (`open`, `write`, `onFrame`, `close`):
 
 1. **WebSerialAdapter** — desktop Chromium only (Chrome, Edge, Opera). Chrome on Android also supports WebSerial, but it is not offered in v1.
@@ -175,15 +159,15 @@ The serial abstraction is the important seam: the app's protocol layer never tou
 
 ### Platform capability matrix
 
-| Platform | Typing | Keyer (serial) | Local log | ADIF export | Account + sync | Session audio |
-| --- | --- | --- | --- | --- | --- | --- |
-| Desktop Chrome/Edge | Yes | Yes (WebSerial) | Yes | Yes | Yes | Yes |
-| Desktop Firefox/Safari | Yes | No | Yes | Yes | Yes | Yes |
-| Android (installed shell) | Yes | Yes (USB host, OTG cable) | Yes | Yes | Yes | Yes (foreground) |
-| Android (browser) | Yes | Not in v1 | Yes | Yes | Yes | Yes (foreground) |
-| iOS / iPadOS | Yes | No | Yes | Yes | Yes | Yes (foreground) |
+| Platform | Typing | Keyer (serial) | Local log | ADIF export | Session audio |
+| --- | --- | --- | --- | --- | --- |
+| Desktop Chrome/Edge | Yes | Yes (WebSerial) | Yes | Yes | Yes |
+| Desktop Firefox/Safari | Yes | No | Yes | Yes | Yes |
+| Android (installed shell) | Yes | Yes (USB host, OTG cable) | Yes | Yes | Yes (foreground) |
+| Android (browser) | Yes | Not in v1 | Yes | Yes | Yes (foreground) |
+| iOS / iPadOS | Yes | No | Yes | Yes | Yes (foreground) |
 
-Sync is a plain HTTPS client, so it is the one cross-platform feature that costs nothing per platform — including iOS, which never gets the Keyer. Session audio costs nothing per platform either: it is `getUserMedia` and `MediaRecorder` inside the same WebView, and the only real difference is that mobile recording is tied to the app being in the foreground.
+Session audio costs nothing per platform: it is `getUserMedia` and `MediaRecorder` inside the same WebView, and the only real difference is that mobile recording is tied to the app being in the foreground. iOS gets the log and the audio and still never gets the Keyer.
 
 ---
 
@@ -207,20 +191,17 @@ KiCad schematic and layout for the ATtiny3224 board, then bring-up on the Arduin
 **M5 — Android shell**
 Capacitor wrapper, USB host serial adapter, both runtime permission flows (USB and microphone), OTG cable test on a real phone.
 
-**M6 — Accounts and sync**
-Account creation, verification, sign-in and restore; the outbox and the push/pull loop; tombstones, clock skew, and the cellular switch; `docker compose` self-hosting and server-side export. Success criterion: the convergence test passes with random disconnects, and a QSO logged on a phone appears on a desktop with no export involved. The app must behave identically with no account. Design in [`sync.md`](sync.md).
+**M6 — Session audio**
+Record the session in takes and let the operator hear any line back: recording that can pause and resume, a take id and offsets on every TX and RX line and a span list on every QSO, playback of a line or a whole QSO between contacts, and audio export per session and per QSO. Audio is local-only, never uploaded, and never on the operating path. Success criterion: fix a real mis-copied callsign by listening to its line, and 30 minutes of session audio under 2.5 MB on the target phone — both measured on one real 30-minute take, its byte count read back from IndexedDB and from the exported file rather than estimated, because `audioBitsPerSecond` is only a hint — with the app still complete when recording is switched off. How it is captured, stored, padded and played, and what a take's notice lines say, are in [`logger.md`](logger.md); the review loop and the settings that shape it are in [`loggerUI.md`](loggerUI.md).
 
-**M7 — Session audio**
-Recording in takes: Opus at 8 kHz mono and 8–10 kbps (~2 MB per half hour), captured through `MediaRecorder` with echo cancellation, noise suppression and AGC all switched off — the browser's speech DSP gates between elements and pumps on a keyed tone — and chunked every few seconds into IndexedDB behind a cumulative offset index. `Pause recording` ends the current take and `Resume` starts a new one with its own zero, so an operator can break for lunch or move to the next summit without stitching anything; an unexpected stop records why it ended. Every TX and RX line records an `audio` span — a take id plus first and last keystroke, or the first and last Keyer `TXAPP`/`TXKEY` event on a paddle or macro line; `NT` lines carry none — and a QSO carries a list of spans, so a break inside a contact produces two parts rather than a hole. Clicking a line seeks into its take and plays its span; a Log row action plays the whole QSO, chaining takes if the QSO straddled a break. RX lines gain a correction path for fixing mis-copied text, stored as an appended revision with the original retrievable. Audio never sits on the operating path: no keystroke, transcript write or QSO action waits on it, and the app is complete with recording switched off. Dictaphone, not decoder — the no-audio-decode rule stands. Success criterion: fix a real mis-copied callsign by listening to its line, and 30 minutes of session audio under 2.5 MB on the target phone. Both come from one real 30-minute take: its byte count is read back from IndexedDB and from the exported `.opus`, not estimated, because `audioBitsPerSecond` is only a hint and container overhead is real. A take that lands over sends the 8–10 kbps target down until it fits. Detail in [`logger.md`](logger.md) (model, storage) and [`loggerUI.md`](loggerUI.md) (playback and correction).
+**M7 — Field test**
+A real POTA or SOTA activation using only this app and keyer. Measure: contacts per minute vs. a normal logger, how often the operator had to look away from the transcript, and whether listening back caught a mis-copied call without breaking the run. Also: export from the car afterwards, with no network anywhere in the workflow.
 
-**M8 — Field test**
-A real POTA or SOTA activation using only this app and keyer. Measure: contacts per minute vs. a normal logger, how often the operator had to look away from the transcript, and whether listening back caught a mis-copied call without breaking the run. Also: log the activation with no signal, then let it sync from the car.
-
-**M9 — Bare-metal port (optional)**
+**M8 — Bare-metal port (optional)**
 Add `platform/avr` alongside the Arduino backends: same HAL, same `core/`, same host tests green. This is hardening, not a release gate — both supported builds ship on Arduino. Success criterion: protocol behaviour is byte-identical to the Arduino backend on the same board. If it is not, the abstraction leaked and the interface — not `core/` — gets fixed.
 
-**M10 — Open-source release**
-Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide for each build, flashing and fuse instructions per build, protocol spec, sync server with a one-command deploy.
+**M9 — Open-source release**
+Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide for each build, flashing and fuse instructions per build, and the protocol spec.
 
 ---
 
@@ -247,22 +228,14 @@ Schematic, BOM, KiCad files, Gerbers, enclosure notes, firmware, a build guide f
 | iOS never gets keyer support | Phone field use is typing-only | Accepted; typing-only is a complete logging app |
 | IndexedDB eviction / lost log | Lost activation | `persist()`, export nudge, sidecar is a backup by default |
 | Transcript volume | UI jank on long sessions | Virtualize the transcript list; cap render window |
-| Audio/log clock drift | Clicking a line plays the wrong second, and the error grows through a long session | Line offsets come from the recording's own sample count, anchored to `performance.now()` at every chunk flush, and are stored in milliseconds from audio start — never as an absolute timestamp |
-| WebView recording dies when backgrounded or the screen sleeps | A four-hour activation loses its audio after the screen locks | Audio records in the foreground only, with a visible indicator and a take that ends with a recorded reason; the operator resumes into a new take and a notice line explains the gap. If field use demands more, the escape hatch is a foreground service in the Android shell, not a native rewrite |
-| Audio bloat and eviction pressure | Recordings evict the log, or stall it, by sharing one quota | Audio lives in its own object store outside the synced record set, is flushed off the main thread in short chunks, never blocks a transcript write, and can be pruned per session |
-| Editing an RX line breaks transcript immutability | A correction conflicts with append-only lines, or loses the copy the operator actually made | Corrections are appended revision records that supersede a line, with the original kept and retrievable, so `sync.md`'s rule that a transcript line's stored copy is never rewritten still holds |
-| The mic does not hear the receiver | Audio exists but cannot deliver on the feature — muffled speaker-through-the-table copy is not enough to check a callsign | Device selection on desktop (line-in or stereo mix), documented phone placement, and verified on real hardware at M7 |
-| Recording other operators' transmissions | Third-party audio, consent questions, and a shared-shack concern | Local-only, never synced, one-tap delete of a session's audio, and a notice line written into the transcript whenever recording starts |
+| Audio/log clock drift | Clicking a line plays the wrong second, and the error grows through a long session | Chunk starts come from the recorder's own `BlobEvent.timecode` and line offsets from the audio clock that feeds the encoder, stored as milliseconds from the take's first sample — never from `performance.now()` and never as an absolute timestamp |
+| WebView recording dies when backgrounded or the screen sleeps | A four-hour activation loses its audio after the screen locks | Audio records in the foreground only, with a visible indicator and a take that ends with a recorded reason (`interrupted`, or `app-closed` for a take the next start has to close); the operator resumes into a new take and a notice line explains the gap. If field use demands more, the escape hatch is a foreground service in the Android shell, not a native rewrite |
+| Audio bloat and eviction pressure | Recordings evict the log, or stall it, by sharing one quota | Audio lives in its own object store outside the log's record set, is flushed off the main thread in short chunks, never blocks a transcript write, and can be pruned per session |
+| Editing an RX line breaks transcript immutability | A correction conflicts with append-only lines, or loses the copy the operator actually made | Corrections are appended revision records that supersede a line, with the original kept and retrievable, so the rule that a transcript line's stored copy is never rewritten still holds |
+| The mic does not hear the receiver | Audio exists but cannot deliver on the feature — muffled speaker-through-the-table copy is not enough to check a callsign | Device selection on desktop (line-in or stereo mix), documented phone placement, and verified on real hardware at M6 |
+| Recording other operators' transmissions | Third-party audio, consent questions, and a shared-shack concern | Local-only, never uploaded, one-tap delete of a session's audio, and a notice line written into the transcript whenever recording starts |
 | ADIF non-conformance | POTA or SOTA rejects the upload | Validate against the spec + real upload test in M3 |
 | Format-only refs let a bad ref through | Upload rejected, or the log is wrong | Warning at entry, lint at export, never a block |
-| Losing the log in a server-side bug | Account holders lose an activation and the trust the feature exists to earn | The server is never the only copy: local data survives every server action, deletes are tombstones, convergence tests run in CI, export and server-side export stay available |
-| Sync merging a wrong edit | A wrong call or RST in the log | Last-write-wins is deterministic and the loser is logged in Diagnostics; transcript lines are immutable so the copy is never rewritten |
-| Device clock skew | A newer edit looks older and loses | Server `Date` offset applied per device, ±2 min threshold; the residue is documented, not hidden |
-| Account becomes the only copy | The operator stops exporting and trusts a hobby server | Export nudge stays, server-side export exists, and the UI never calls the account a backup |
-| Email deliverability (verification, reset) | Users cannot verify or recover an account | Dedicated sending domain with SPF/DKIM/DMARC, Resend, and a documented manual-verification path for the maintainer |
-| Privacy of transcripts on a server | Names, QTHs and notes stored where the operator cannot see | Plain notice at sign-up, a `Sync transcript text` switch, at-rest encryption by the provider, deletion and export on demand; no E2E in v1 is stated as a limitation |
-| Running a service, not only an app | Uptime, backups, abuse, cost and support land on a single maintainer | Small API with one job, managed Postgres backups, per-user rate limits, a free tier that covers hobby volume, and a documented self-hosting path |
-| Backend dependency creep | The offline app slowly turns into a client of the server | Signed-out behaviour is in the test suite, and no write path waits on the network |
 
 ---
 
@@ -277,7 +250,6 @@ These are additions made while filling out the plan. Cut anything that is scope 
 5. **Raw serial monitor screen.** Makes the loopback test and every future debugging session possible.
 6. **Export nudge when a new session starts.** Protects against the browser eating the log.
 7. **TX is posted grey and inked by the Keyer's own events.** The line appears whole when queued and each character goes black as the device reports it keyed, so the transcript shows what actually went out — a stopped send is visibly half-grey. Costs an id and a per-token sequence number on the wire; the protocol already carries both.
-8. **Accounts and sync in v1, with the local log as the record.** One small self-hostable API over Postgres rather than a BaaS, a single `records` table with a `jsonb` payload and a `bigserial` pull cursor, last-write-wins with a `device_id` tie-break, tombstones for deletes, an outbox written in the same transaction as every local write, and sync status in the station strip rather than in the transcript. Detail in [`sync.md`](sync.md).
 
 ---
 
@@ -285,9 +257,6 @@ These are additions made while filling out the plan. Cut anything that is scope 
 
 | Decision | Why it is open | When it must be settled |
 | --- | --- | --- |
-| Hosting for the sync API | A small always-on Node service plus managed Postgres; the choice is cost and operational taste, and the app does not depend on it | M6 |
-| End-to-end encryption of synced transcripts | Would protect notes from the server operator, but breaks password reset and server-side restore, which are two of the three reasons the account exists | post-v1, revisit with real users |
-| `Sync transcript text` default | On gives full restore; off is safer and much smaller. Proposed default: on, with the switch prominent at sign-up | M6 |
 | Android USB-serial plugin | Community plugins vary in quality and maintenance | M5 |
 | Storage engine (IndexedDB vs SQLite/WASM) | IndexedDB recommended for v1; revisit at volume | M2, revisit post-v1 |
 | Prosign set (`AR`, `SK`, `BT`, `KN`, `BK`, others) | Those five are specified in the protocol; `0x06–0x1F` stays reserved for more | M1 |
@@ -302,9 +271,10 @@ These are additions made while filling out the plan. Cut anything that is scope 
 | Software phones routing | The switched jack decides mechanically. A GPIO plus a PNP switch would allow software selection and both-at-once, at the cost of a pin and three parts | post-v1 |
 | Louder sidetone | The transistor adds drive, not level — 5 V sets the ceiling. A resonant cavity behind the disc, or a bridge-tied drive at the same supply, are the routes up | post-v1 |
 | Keyer config persistence | **Not in EEPROM.** The app rewrites `SPD`/`MODE`/`SIDE`/`TONE`/`VOL` after every `READY`, so the Keyer is configured on each connect; a 100k-cycle NVM behind a settings slider is wear for state the app already owns | Decided — not in v1 |
-| Whether to do the bare-metal port at all | Arduino now serves both builds. The port buys timer clarity and vendor independence, at the cost of a third backend to maintain | M9 |
-| RX line correction model | Appended revisions keep the append-only rule in [`sync.md`](sync.md) and preserve what the operator originally copied — which is the point for a new operator — at the cost of a read path that resolves supersessions; in-place edits are simpler and rewrite synced records. Proposed: revisions | M7 |
-| Audio bitrate and format | 8 kHz mono Opus at 8–10 kbps is the target — 10 kbps is what keeps 30 minutes under 2.5 MB once container overhead is added — but `audioBitsPerSecond` is only a hint in Chromium; the real floor has to be measured on the target phone | M7 |
-| `Record session audio` default | On makes it the feature it is sold as; off is safer for third-party audio. The notice line in the transcript makes either defensible. Proposed: on | M7 |
+| Whether to do the bare-metal port at all | Arduino now serves both builds. The port buys timer clarity and vendor independence, at the cost of a third backend to maintain | M8 |
+| RX line correction model | Appended revisions keep the append-only rule and preserve what the operator originally copied — which is the point for a new operator — at the cost of a read path that resolves supersessions; in-place edits are simpler and rewrite committed records. Proposed: revisions | M6 |
+| Audio bitrate and format | Opus mono at 8–10 kbps is the target — 10 kbps is what keeps 30 minutes under 2.5 MB once container overhead is added — but `audioBitsPerSecond` is only a hint in Chromium; the real rate has to be measured on the target phone. The container reports 48 kHz whatever rate the graph runs at, so the rate is never a size or format guarantee | M6 |
+| `Record session audio` default | On makes it the feature it is sold as; off is safer for third-party audio. The notice line in the transcript makes either defensible. Proposed: on | M6 |
 | Recording while backgrounded or screen off | Foreground-only is accepted for v1; a foreground service in the Android shell lifts it later, at the cost of native code in the shell and a second recorder implementation to keep honest | post-v1 |
+| Line padding default | Playback widens a span by a lead-in and tail because typing trails the signal by a few tenths of a second; the right default depends on how far behind a real operator types at 20–25 WPM, which M6 can time from a few lines. Proposed: 0.5 s either side, 0–2 s in the setting | M6 |
 | Retention of non-QSO audio | Whole-session audio is cheap (about 14–18 MB for four hours), so pruning CQ and idle spans saves little but discards audio the operator may still want. Proposed: keep everything, delete per session | post-v1 |

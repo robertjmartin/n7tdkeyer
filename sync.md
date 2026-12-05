@@ -1,8 +1,10 @@
-# N7TD Logger — accounts and sync
+# N7TD Logger — accounts and sync (deferred)
 
-V1 feature: an optional account that keeps the log on a server so it survives a lost phone or a wiped browser profile and follows the operator to a second device.
+> **Deferred, not in scope.** Accounts and sync were removed from the plan so the on-device product can be finished and field-tested first. Nothing in this file constrains [`logger.md`](logger.md) or [`loggerUI.md`](loggerUI.md) any more, and [`plan.md`](plan.md) no longer lists it as a document or a milestone. The design is kept here so the work is not lost — pick it up again when the device-only app has been through a real activation.
 
-Data model and local storage are in [`logger.md`](logger.md). Where the account lives on screen is in [`loggerUI.md`](loggerUI.md). Scope and the decision tracker are in [`plan.md`](plan.md).
+An optional account that would keep the log on a server so it survives a lost phone or a wiped browser profile and follows the operator to a second device.
+
+Data model and local storage are in [`logger.md`](logger.md). Scope and the decision tracker are in [`plan.md`](plan.md). The screens this design once described have been removed from [`loggerUI.md`](loggerUI.md) along with the rest of sync.
 
 ---
 
