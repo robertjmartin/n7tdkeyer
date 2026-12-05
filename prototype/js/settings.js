@@ -52,9 +52,6 @@ function renderSettings() {
   $('#sVol').value = s.volume;
   $('#sVolVal').textContent = s.volume + ' / 5';
   $('#sSide').checked = !!s.sidetone;
-  $('#sSyncText').checked = !!s.syncText;
-  $('#sSyncCell').checked = !!s.syncCell;
-  $('#sServer').value = s.server;
   COLOR_KEYS.forEach(function (key) {
     var input = $('#sColor-' + key);
     if (!input) return;
@@ -65,6 +62,7 @@ function renderSettings() {
   $('#sModeA').classList.toggle('is-on', s.iambic === 'A');
   $('#sModeB').classList.toggle('is-on', s.iambic === 'B');
   $('#keyerBadge').textContent = keyerBadgeText();
+  renderAudioSettings();
 }
 
 function keyerBadgeText() {
@@ -146,18 +144,6 @@ function bindSettings() {
     save();
     keyerSetting('SIDE ' + (db.settings.sidetone ? 'on' : 'off'));
   });
-  $('#sSyncText').addEventListener('change', function (ev) {
-    db.settings.syncText = ev.target.checked;
-    save();
-  });
-  $('#sSyncCell').addEventListener('change', function (ev) {
-    db.settings.syncCell = ev.target.checked;
-    save();
-  });
-  $('#sServer').addEventListener('input', function (ev) {
-    db.settings.server = ev.target.value.trim();
-    save();
-  });
   COLOR_KEYS.forEach(function (key) {
     var input = $('#sColor-' + key);
     if (!input) return;
@@ -176,10 +162,41 @@ function bindSettings() {
     save();
     toast('Transcript colours reset.');
   });
-  $('#btnCreateAcct').addEventListener('click', function () {
-    toast('Sync is a placeholder in this prototype — nothing is uploaded.');
+  $('#sRecordAudio').addEventListener('change', function (ev) {
+    db.settings.recordAudio = ev.target.checked;
+    save();
+    if (!db.settings.recordAudio && audioState.status === 'recording') audioEndTake('manual');
+    renderAudioSettings();
   });
-  $('#btnSignIn').addEventListener('click', function () {
-    toast('Sync is a placeholder in this prototype — nothing is uploaded.');
+  $('#sAudioInput').addEventListener('change', function (ev) {
+    db.settings.audioInput = ev.target.value;
+    save();
+    if (audioState.status === 'recording') toast('The input changes on the next take.');
+  });
+  $('#btnMicPermit').addEventListener('click', audioRequestPermission);
+  $('#sPad').addEventListener('input', function (ev) {
+    db.settings.linePadding = Number(ev.target.value);
+    save();
+    renderAudioSettings();
+  });
+  $('#btnAudioTest').addEventListener('click', audioTest);
+  $('#btnAudioDeleteAll').addEventListener('click', function () {
+    var session = activeSession();
+    if (!session || !audioState.takes.length) {
+      toast('This session has no audio.');
+      return;
+    }
+    var now = Date.now();
+    if (ui.deleteArm && ui.deleteArm.id === 'audio:' + session.id && now - ui.deleteArm.at < 5000) {
+      audioDeleteSessionAudio();
+      return;
+    }
+    ui.deleteArm = { id: 'audio:' + session.id, at: now };
+    renderAudioSettings();
+    toast('Press again to delete this session\u2019s audio.');
+  });
+  $('#takeList').addEventListener('click', function (ev) {
+    var button = ev.target.closest('[data-action="delete-take"]');
+    if (button) audioDeleteTake(button.dataset.id);
   });
 }

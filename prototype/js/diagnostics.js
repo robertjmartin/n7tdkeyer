@@ -22,7 +22,6 @@ function renderDiagnostics() {
   var state = keyerLabel() + (keyer.note ? ' — ' + keyer.note : '');
   $('#diagMeta').textContent = port + ' · 19200 8N1 · ' + s.wpm + ' WPM · mode ' + s.iambic +
     ' · ' + state + ' · ' + (ui.sending ? 'sending' : 'idle');
-  $('#syncMeta').textContent = 'Sync — placeholder; no account in this prototype.';
   $('#btnConnect').textContent = keyer.adapter ? 'Disconnect' : 'Connect';
 
   log.innerHTML = db.diag.map(function (line) {

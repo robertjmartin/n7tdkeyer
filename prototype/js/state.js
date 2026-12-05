@@ -40,9 +40,9 @@ var DEFAULT_SETTINGS = {
   volume: 3,
   sidetone: true,
   keyerPort: 'usbserial-1420',
-  server: 'https://sync.n7td.app',
-  syncText: true,
-  syncCell: false,
+  recordAudio: true,
+  audioInput: '',
+  linePadding: 0.5,
   qsoBg: '#f2ecdc',
   txColor: '#1b4e97',
   rxColor: '#125837',
@@ -66,6 +66,9 @@ var ui = {
   selectedLineId: null,
   paneLineId: null,
   rxStartedAt: null,
+  rxAudioFrom: null,
+  cursorLineId: null,
+  correctingId: null,
   paneStarted: null,
   editQsoId: null,
   deleteArm: null,
@@ -110,7 +113,10 @@ function normalizeDb(raw) {
   if (Array.isArray(raw.sessions)) db.sessions = raw.sessions;
   if (Array.isArray(raw.qsos)) db.qsos = raw.qsos;
   if (Array.isArray(raw.lines)) {
-    db.lines = raw.lines.filter(function (l) { return l && l.dir !== 'notice'; }).map(function (l) {
+    db.lines = raw.lines.filter(function (l) {
+      return l && typeof l === 'object' &&
+        (l.dir === 'tx' || l.dir === 'rx' || l.dir === 'nt' || l.dir === 'notice');
+    }).map(function (l) {
       /* Older lines carry one timestamp, `ts`; it becomes the start and end. */
       if (l.startedAt === undefined) l.startedAt = l.ts || null;
       if (l.endedAt === undefined) l.endedAt = l.ts || null;
@@ -120,6 +126,14 @@ function normalizeDb(raw) {
   }
   if (raw.settings && typeof raw.settings === 'object') {
     db.settings = Object.assign(clone(DEFAULT_SETTINGS), raw.settings);
+    /* Sync is gone from the app, so its settings go with it. */
+    delete db.settings.server;
+    delete db.settings.syncText;
+    delete db.settings.syncCell;
+    db.settings.recordAudio = db.settings.recordAudio !== false;
+    db.settings.audioInput = typeof db.settings.audioInput === 'string' ? db.settings.audioInput : '';
+    var padding = Number(db.settings.linePadding);
+    db.settings.linePadding = isNaN(padding) ? 0.5 : Math.max(0, Math.min(2, padding));
     db.settings.macros = Object.assign(clone(DEFAULT_MACROS), raw.settings.macros || {});
     COLOR_KEYS.forEach(function (key) {
       db.settings[key] = safeColor(db.settings[key], DEFAULT_SETTINGS[key]);
@@ -181,8 +195,39 @@ function sessionById(id) {
   return null;
 }
 
+/* A correction is a new record that revises an older one, and the newest
+ * record in the chain is what a reader sees. Resolving happens at read time,
+ * so no committed line is ever rewritten. */
+function resolveLines(lines) {
+  var byId = {};
+  lines.forEach(function (line) { byId[line.id] = line; });
+  var latest = {};
+  lines.forEach(function (line) {
+    if (!line.revises) latest[line.id] = line;
+  });
+  lines.forEach(function (line) {
+    if (!line.revises) return;
+    var root = line.revises;
+    for (var guard = 0; guard < 64 && byId[root] && byId[root].revises; guard++) {
+      root = byId[root].revises;
+    }
+    var current = latest[root];
+    if (!current || lineStamp(line) > lineStamp(current)) latest[root] = line;
+  });
+  var out = [];
+  lines.forEach(function (line) {
+    if (line.revises) return;
+    out.push(latest[line.id] || line);
+  });
+  return out;
+}
+
+function lineStamp(line) {
+  return String(line.createdAt || line.startedAt || '') + '|' + String(line.id || '');
+}
+
 function sessionLines(id) {
-  return db.lines.filter(function (l) { return l.sessionId === id; });
+  return resolveLines(db.lines.filter(function (l) { return l.sessionId === id; }));
 }
 
 function sessionQsos(id) {

@@ -33,6 +33,10 @@ function finishBoot() {
   go(ui.screen);
   renderSettings();
   renderDiagnostics();
+  audioRefreshDevices().then(function () {
+    if (ui.screen === 'settings') renderAudioSettings();
+  });
+  audioSweep().then(function () { return audioHydrate(); });
   var status = $('#bootStatus');
   if (status) status.remove();
   document.documentElement.dataset.loggerReady = '1';

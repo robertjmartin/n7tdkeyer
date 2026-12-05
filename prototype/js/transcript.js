@@ -4,6 +4,38 @@
 
 'use strict';
 
+/* The app speaking for itself, never traffic: no source tag, no audio span,
+ * never parsed, never in a QSO, never uppercased. */
+function noticeLine(text) {
+  var session = activeSession();
+  if (!session || !String(text || '').trim()) return null;
+  var now = nowIso();
+  var line = {
+    id: uid(),
+    sessionId: session.id,
+    qsoId: null,
+    startedAt: now,
+    endedAt: now,
+    dir: 'notice',
+    text: String(text).trim(),
+    band: db.settings.band,
+    freqKhz: db.settings.freqKhz
+  };
+  db.lines.push(line);
+  save();
+  if (ui.screen === 'operate') renderTranscript();
+  return line;
+}
+
+/* The record the correction chain ends at, for showing what was first heard. */
+function correctionRoot(line) {
+  var root = line;
+  for (var guard = 0; guard < 64 && root && root.revises; guard++) {
+    root = findLineById(root.revises);
+  }
+  return root && root !== line ? root : null;
+}
+
 function commitLine(dir, text, src) {
   var session = activeSession();
   if (!session) return null;
@@ -23,8 +55,13 @@ function commitLine(dir, text, src) {
     band: db.settings.band,
     freqKhz: db.settings.freqKhz
   };
+  if (dir === 'rx') {
+    var span = audioRxSpan();
+    if (span) line.audio = span;
+  }
   db.lines.push(line);
   ui.rxStartedAt = null;
+  ui.rxAudioFrom = null;
   save();
   var input = $('#input');
   if (input) input.value = '';
@@ -78,6 +115,10 @@ function renderTranscript() {
     li.className = 'line dir-' + line.dir;
     li.dataset.lineId = line.id;
     if (opener) li.classList.add('is-opener');
+    if (line.dir === 'notice') li.classList.add('is-notice');
+    if (line.revises) li.classList.add('is-corrected');
+    if (lineHasAudio(line)) li.classList.add('has-audio');
+    if (line.id === ui.cursorLineId) li.classList.add('is-cursor');
     if (line.id === ui.selectedLineId) li.classList.add('is-selected');
     if (group) {
       li.classList.add('in-qso');
@@ -87,7 +128,7 @@ function renderTranscript() {
 
     var gutter = document.createElement('span');
     gutter.className = 'gutter';
-    gutter.textContent = opener ? 'QSO' : line.dir.toUpperCase();
+    gutter.textContent = opener ? 'QSO' : (line.dir === 'notice' ? '' : line.dir.toUpperCase());
     li.appendChild(gutter);
 
     var ts = document.createElement('span');
@@ -101,6 +142,12 @@ function renderTranscript() {
       text.innerHTML = keyerLineInkHtml(line);
     } else {
       text.textContent = line.text;
+    }
+    if (line.revises && correctionRoot(line)) {
+      var was = correctionRoot(line);
+      text.innerHTML = esc(line.text) +
+        ' <button type="button" class="corrected" data-was="' + esc(line.id) + '" title="Show what was first heard">corrected</button>' +
+        '<span class="was" hidden>was: ' + esc(was.text) + '</span>';
     }
     li.appendChild(text);
     frag.appendChild(li);

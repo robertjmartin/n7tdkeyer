@@ -648,6 +648,9 @@ function keyerTxApp(p) {
     line.text = keyerInkedText(send);
     if (!line.startedAt) line.startedAt = nowIso();
     line.endedAt = nowIso();
+    /* The confirmation is the end of this token: the line's audio window runs
+     * from the first element keyed to the last one confirmed. */
+    audioTxToken(line, keyerTokenText(p[2]));
     if (ui.screen === 'operate') renderTranscript();
   }
   if (rem === 0) keyerFinishSend(send, 'sent');
@@ -658,6 +661,7 @@ function keyerTxApp(p) {
 function keyerAbort(id, reason) {
   var send = keyerSendById(id);
   if (send) keyerFinishSend(send, 'stopped');
+  if (send && reason === 0) noticeLine('Send stopped · paddle took over');
   /* Stopping or a paddle pre-empt empties the Keyer's queue, so the sends
    * already on the wire each get their own ABORT. The app's own waiting items
    * lose their send too: they must not stay grey as if still queued. */
@@ -890,6 +894,7 @@ function keyerPaddle(token) {
   if (line) {
     line.text = String(line.text || '') + text;
     line.endedAt = nowIso();
+    audioTxToken(line, token);
   }
   keyer.paddle.last = now;
 

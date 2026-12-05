@@ -50,8 +50,7 @@ function esc(value) {
   });
 }
 
-function download(name, content, type) {
-  var blob = new Blob([content], { type: type || 'text/plain;charset=utf-8' });
+function downloadBlob(name, blob) {
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
   a.href = url;
@@ -60,4 +59,24 @@ function download(name, content, type) {
   a.click();
   a.remove();
   setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+}
+
+function download(name, content, type) {
+  downloadBlob(name, new Blob([content], { type: type || 'text/plain;charset=utf-8' }));
+}
+
+function fmtDuration(ms) {
+  var total = Math.max(0, Math.round(Number(ms) || 0) / 1000);
+  var h = Math.floor(total / 3600);
+  var m = Math.floor((total % 3600) / 60);
+  var s = Math.floor(total % 60);
+  if (h) return h + ':' + pad2(m) + ':' + pad2(s);
+  return m + ':' + pad2(s);
+}
+
+function fmtBytes(bytes) {
+  var n = Number(bytes) || 0;
+  if (n <= 0) return '0 MB';
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
 }

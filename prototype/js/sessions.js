@@ -132,6 +132,9 @@ function startSession() {
     return { type: type, ref: r.ref };
   });
 
+  /* Leaving the recording behind is a take ending, not an edit to a log. */
+  audioLeaveSession();
+
   var now = nowIso();
   var newSession = {
     id: uid(),
@@ -151,6 +154,9 @@ function startSession() {
   ui.editQsoId = null;
   ui.exportAnyway = false;
   ui.rxStartedAt = null;
+  ui.rxAudioFrom = null;
+  ui.cursorLineId = null;
+  ui.correctingId = null;
   var input = $('#input');
   if (input) input.value = '';
   resetPill();
@@ -172,11 +178,15 @@ function enterSession(id) {
   }
   var session = sessionById(id);
   if (!session) return;
+  audioLeaveSession();
   db.activeSessionId = session.id;
   ui.openQso = null;
   ui.editQsoId = null;
   ui.exportAnyway = false;
   ui.rxStartedAt = null;
+  ui.rxAudioFrom = null;
+  ui.cursorLineId = null;
+  ui.correctingId = null;
   var input = $('#input');
   if (input) input.value = '';
   resetPill();
@@ -230,6 +240,18 @@ function exportSession(id, options) {
   if (!session) return;
   var qsos = sessionQsos(id);
   var files = [];
+  if (options.audio) {
+    var takes = audioState.takes.filter(function (take) { return take.sessionId === id; });
+    if (!takes.length) {
+      toast('This session has no audio.');
+      return;
+    }
+    takes.forEach(function (take, index) {
+      setTimeout(function () { audioDownloadTake(session, take, index + 1); }, index * 300);
+    });
+    toast('Audio export started.');
+    return;
+  }
   if (options.adif !== false) {
     files = buildAdif(session, qsos);
     files.forEach(function (file, index) {

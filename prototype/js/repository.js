@@ -2,15 +2,15 @@
  *
  * The app keeps a working copy in memory and calls save(snapshot). The
  * repository diffs that snapshot against what it last wrote and commits only
- * changed records to IndexedDB, in one transaction, with an outbox row per
- * changed syncable record. Sync itself is still a placeholder.
+ * changed records to IndexedDB, in one transaction. Audio has its own
+ * database in audio.js, outside the log.
  */
 (function (root) {
   'use strict';
 
   var DB_NAME = 'n7td-logger';
   var DB_VERSION = 1;
-  var STORES = ['sessions', 'qsos', 'lines', 'settings', 'meta', 'outbox'];
+  var STORES = ['sessions', 'qsos', 'lines', 'settings', 'meta'];
 
   function nowIso() { return new Date().toISOString(); }
   function hash(value) { return JSON.stringify(value); }
@@ -82,10 +82,6 @@
         }
         if (!db.objectStoreNames.contains('meta')) {
           db.createObjectStore('meta', { keyPath: 'key' });
-        }
-        if (!db.objectStoreNames.contains('outbox')) {
-          var outbox = db.createObjectStore('outbox', { keyPath: 'key' });
-          outbox.createIndex('kind', 'kind', { unique: false });
         }
       };
 
@@ -215,16 +211,6 @@
     return { changed: changed, removed: removed, next: next };
   }
 
-  function outbox(store, kind, id, updatedAt, deleted) {
-    store.put({
-      key: kind + ':' + id,
-      kind: kind,
-      id: id,
-      updatedAt: updatedAt || nowIso(),
-      deleted: !!deleted
-    });
-  }
-
   LoggerRepository.prototype._persist = function (snapshot) {
     var self = this;
     if (!this.db) return Promise.reject(new Error('Repository is not open'));
@@ -258,36 +244,29 @@
 
       sessionDiff.changed.forEach(function (item) {
         stores.sessions.put(item.record);
-        outbox(stores.outbox, 'session', item.record.id, item.record.updatedAt || changedAt, !!item.record.deletedAt);
       });
       sessionDiff.removed.forEach(function (id) {
         stores.sessions.delete(id);
-        outbox(stores.outbox, 'session', id, changedAt, true);
       });
 
       qsoDiff.changed.forEach(function (item) {
         stores.qsos.put(item.record);
-        outbox(stores.outbox, 'qso', item.record.id, item.record.updatedAt || changedAt, !!item.record.deletedAt);
       });
       qsoDiff.removed.forEach(function (id) {
         stores.qsos.delete(id);
-        outbox(stores.outbox, 'qso', id, changedAt, true);
       });
 
       lineDiff.changed.forEach(function (item) {
         var record = Object.assign({}, item.record, { _order: item.order });
         stores.lines.put(record);
-        outbox(stores.outbox, 'line', item.record.id, item.record.startedAt || changedAt, false);
       });
       lineDiff.removed.forEach(function (id) {
         stores.lines.delete(id);
-        outbox(stores.outbox, 'line', id, changedAt, true);
       });
 
       if (settingsChanged) {
         if (settings) {
           stores.settings.put({ key: 'station', value: settings });
-          outbox(stores.outbox, 'settings', 'station', changedAt, false);
         } else {
           stores.settings.delete('station');
         }

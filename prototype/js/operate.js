@@ -13,7 +13,9 @@ function openDerived() {
   }
   if (!opener) return null;
   var lines = sessionLines(session.id);
-  var at = lines.indexOf(opener);
+  /* The opener may have been corrected since it opened, so find it by id. */
+  var at = -1;
+  lines.forEach(function (line, index) { if (line.id === opener.id) at = index; });
   if (at < 0) return null;
   return deriveQso(opener, lines.slice(at + 1), session);
 }
@@ -26,6 +28,7 @@ function renderOperate() {
   renderBanner();
   renderStation();
   renderTranscript();
+  renderPlaybackBar();
   renderQsoBar();
   renderMacros();
   updateComposer();
@@ -73,9 +76,7 @@ function renderStation() {
       '<span class="dot"></span><span class="ks-value">Keyer ' + keyerText + '</span>' +
       '<span class="ks-sub">' + esc(keyerSub) + '</span>' +
     '</button>' +
-    '<button type="button" class="chip" data-action="sync" data-state="off" title="No account — sync is a placeholder in this prototype">' +
-      '<span class="dot"></span><span class="ks-value">Sync</span><span class="ks-sub">Sign in</span>' +
-    '</button>';
+    audioChipHtml();
 }
 
 function provenance(source) {

@@ -71,6 +71,7 @@ function selectLine(id) {
   if (ui.selectedLineId !== id) {
     ui.paneLineId = null;
     ui.paneStarted = null;
+    ui.correctingId = null;
   }
   ui.selectedLineId = id;
   ui.follow = false;
@@ -193,6 +194,8 @@ function renderLinePane(force) {
   var meta = [line.src || 'typed'];
   if (isOpener) meta.push('QSO opener');
   else if (line.qsoId) meta.push('in QSO');
+  if (line.revises) meta.push('corrected');
+  var correcting = ui.correctingId === line.id;
 
   var started = line.startedAt ? fmtTime(line.startedAt) : '--:--:--';
   var ended = line.endedAt ? fmtTime(line.endedAt) : '--:--:--';
@@ -201,6 +204,7 @@ function renderLinePane(force) {
     '<div class="pane-head">' +
       '<div class="pane-who">' +
         '<span class="pane-dir" data-dir="' + esc(dir) + '">' + esc(dir) + '</span>' +
+        (correcting ? '<span class="pane-flag">CORRECTING</span>' : '') +
         '<span class="pane-ts mono" title="Start → end">' + esc(started + ' → ' + ended) + ' UTC</span>' +
         '<span class="pane-meta">' + esc(meta.join(' · ')) + '</span>' +
       '</div>' +
@@ -226,15 +230,21 @@ function renderLinePane(force) {
   var editable = line.dir === 'rx' || line.dir === 'nt';
   var noteAction =
     '<button type="button" class="btn small-btn" data-action="line-note-after">Insert note after</button>';
+  var replayAction = lineHasAudio(line)
+    ? '<button type="button" class="btn small-btn" data-action="line-replay" title="Ctrl+Space">Replay</button>'
+    : '';
+  var was = correctionRoot(line);
 
   var body;
   if (editable) {
     body =
+      (was ? '<div class="pane-was small muted">Was <span class="mono">' + esc(was.text) + '</span></div>' : '') +
       '<textarea id="lineText" class="pane-input" rows="2" spellcheck="false" ' +
         'autocapitalize="characters" autocorrect="off" aria-label="' +
         (line.dir === 'rx' ? 'RX line text' : 'Note text') + '">' + esc(line.text) + '</textarea>' +
       '<div class="pane-actions">' +
         '<button type="button" class="btn primary" data-action="line-save">Save</button>' +
+        replayAction +
         '<button type="button" class="btn danger" data-action="line-delete">Delete</button>' +
         (line.dir === 'rx' && isLatest
           ? '<button type="button" class="btn" data-action="line-to-tx">Convert to TX &amp; send</button>'
@@ -248,15 +258,18 @@ function renderLinePane(force) {
       : esc(line.text || '');
     body =
       '<div class="pane-text mono">' + shown + '</div>' +
-      (qsoActions || noteAction
-        ? '<div class="pane-actions">' + noteAction + qsoActions + '</div>'
+      ((qsoActions || noteAction || replayAction)
+        ? '<div class="pane-actions">' + replayAction + noteAction + qsoActions + '</div>'
         : '');
   }
 
   pane.innerHTML = head + body;
 }
 
-function saveLineEdit() {
+/* An RX correction is appended, never written over the line it corrects: it
+ * keeps that line's span, so the audio that was heard is still the audio the
+ * correction points at. `applyToQso` also re-derives a logged QSO. */
+function saveLineEdit(applyToQso) {
   var line = selectedLine();
   if (!line || (line.dir !== 'rx' && line.dir !== 'nt')) return;
   var textarea = $('#lineText');
@@ -267,6 +280,43 @@ function saveLineEdit() {
     toast('A line needs some text.');
     return;
   }
+
+  if (line.dir === 'rx') {
+    if (value === String(line.text || '').toUpperCase()) {
+      ui.correctingId = null;
+      renderLinePane(true);
+      focusLinePane();
+      return;
+    }
+    var correction = {
+      id: uid(),
+      sessionId: line.sessionId,
+      qsoId: line.qsoId || null,
+      startedAt: line.startedAt,
+      endedAt: line.endedAt,
+      dir: 'rx',
+      src: line.src || 'typed',
+      text: value,
+      band: line.band,
+      freqKhz: line.freqKhz,
+      createdAt: nowIso(),
+      revises: line.id
+    };
+    if (line.audio) {
+      correction.audio = { take: line.audio.take, from: line.audio.from, to: line.audio.to };
+    }
+    db.lines.push(correction);
+    ui.correctingId = null;
+    if (applyToQso && correction.qsoId) rederiveLoggedQso(correction.qsoId);
+    save();
+    renderTranscript();
+    renderLinePane(true);
+    focusLinePane();
+    toast(applyToQso && correction.qsoId ? 'Correction saved to the QSO.' : 'Correction saved.');
+    return;
+  }
+
+  /* A note is edited in place: it is not copy, and it carries no audio. */
   line.text = value;
   /* Timestamps record when the line happened, not when it was corrected, so
    * an edit never moves them. Only a fresh note has none to keep: it starts
@@ -282,6 +332,35 @@ function saveLineEdit() {
   renderLinePane(true);
   focusLinePane();
   toast('Line updated.');
+}
+
+/* The Log's ordinary edit path, reached from a correction: the QSO is
+ * re-derived from its own lines, so the record changes as a record, not as a
+ * side effect of a transcript line. */
+function rederiveLoggedQso(qsoId) {
+  var session = activeSession();
+  var qso = liveQso(qsoId);
+  if (!session || !qso) return false;
+  var lines = sessionLines(session.id);
+  var start = -1;
+  var end = -1;
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].qsoId !== qsoId) continue;
+    if (start === -1) start = i;
+    end = i;
+  }
+  if (start < 0) return false;
+  var derived = deriveQso(lines[start], lines.slice(start + 1, end + 1), session);
+  if (derived.call) qso.call = derived.call;
+  qso.rstSent = derived.rstSent;
+  if (derived.rstRcvd) qso.rstRcvd = derived.rstRcvd;
+  qso.theirState = derived.theirState;
+  qso.theirGrid = derived.theirGrid;
+  qso.theirRefs = derived.theirRefs.map(function (ref) {
+    return { type: ref.type, ref: ref.ref };
+  });
+  qso.updatedAt = nowIso();
+  return true;
 }
 
 function deleteSelectedLine() {

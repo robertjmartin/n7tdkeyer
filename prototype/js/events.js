@@ -23,6 +23,12 @@ function bindGlobalEvents() {
       togglePaddleMute();
       return;
     }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ui.selectedLineId &&
+        (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+      ev.preventDefault();
+      audioReviewMove(ev.key === 'ArrowUp' ? -1 : 1);
+      return;
+    }
     if (ui.screen === 'operate' && activeSession()) {
       if (ev.key === 'Escape' && ui.selectedLineId) {
         ev.preventDefault();
@@ -65,11 +71,16 @@ function bindGlobalEvents() {
       input.value = upper;
       try { input.setSelectionRange(start, end); } catch (err) { /* ignore */ }
     }
-    /* RX/NT start time: the first keystroke of the line being typed. */
+    /* RX/NT start time: the first keystroke of the line being typed, on the
+     * audio clock as well as the wall clock. */
     if (input.value.trim()) {
-      if (!ui.rxStartedAt) ui.rxStartedAt = nowIso();
+      if (!ui.rxStartedAt) {
+        ui.rxStartedAt = nowIso();
+        audioMarkRxStart();
+      }
     } else {
       ui.rxStartedAt = null;
+      ui.rxAudioFrom = null;
     }
     keyerMuteTyping();
   });
@@ -94,11 +105,19 @@ function bindGlobalEvents() {
     if (key === 'Escape') {
       ev.preventDefault();
       if (!stopSend()) {
-        $('#input').value = '';
+        if (audioState.playing) audioStop();
+        else $('#input').value = '';
       }
       ui.rxStartedAt = null;
+      ui.rxAudioFrom = null;
       resetPill();
       keyerMuteTyping();
+      return;
+    }
+    if (modifier && key === ' ') {
+      ev.preventDefault();
+      if (ev.shiftKey) audioCorrect();
+      else audioReviewToggle();
       return;
     }
     if (modifier && /^[1-8]$/.test(key)) {
@@ -137,15 +156,42 @@ function bindGlobalEvents() {
     var button = ev.target.closest('[data-action]');
     if (!button) return;
     if (button.dataset.action === 'keyer') toggleKeyer();
-    if (button.dataset.action === 'sync') {
-      go('settings');
-      setTimeout(function () { $('#acctEmail').focus(); }, 30);
+    if (button.dataset.action === 'audio') toggleAudio();
+  });
+
+  $('#playbackBar').addEventListener('click', function (ev) {
+    var button = ev.target.closest('[data-audio]');
+    if (!button) return;
+    var action = button.dataset.audio;
+    if (action === 'play') {
+      if (audioState.playing) audioStop();
+      else audioReviewToggle();
     }
+    if (action === 'record') {
+      if (audioState.status === 'recording') audioPause();
+      else audioStart();
+    }
+    if (action === 'prev') audioReviewMove(-1);
+    if (action === 'next') audioReviewMove(1);
   });
 
   $('#transcript').addEventListener('click', function (ev) {
+    var was = ev.target.closest('[data-was]');
+    if (was) {
+      ev.preventDefault();
+      var note = was.parentNode ? was.parentNode.querySelector('.was') : null;
+      if (note) note.hidden = !note.hidden;
+      return;
+    }
     var li = ev.target.closest('.line');
-    if (li && li.dataset.lineId) selectLine(li.dataset.lineId);
+    if (!li || !li.dataset.lineId) return;
+    if (li.classList.contains('is-notice')) return;
+    selectLine(li.dataset.lineId);
+    var line = findLineById(li.dataset.lineId);
+    if (line && lineHasAudio(line)) {
+      audioSetCursor(line.id);
+      audioPlayLine(line);
+    }
   });
 
   $('#linePane').addEventListener('click', function (ev) {
@@ -160,6 +206,7 @@ function bindGlobalEvents() {
     if (action === 'line-remove-qso') removeSelectedFromQso();
     if (action === 'line-make-opener') convertSelectedToQsoStart();
     if (action === 'line-note-after') insertNoteAfterSelected();
+    if (action === 'line-replay') audioReplaySelected();
   });
 
   $('#linePane').addEventListener('input', function (ev) {
@@ -187,6 +234,16 @@ function bindGlobalEvents() {
   });
 
   $('#linePane').addEventListener('keydown', function (ev) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+      ev.preventDefault();
+      saveLineEdit(true);
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === ' ') {
+      ev.preventDefault();
+      audioReplaySelected();
+      return;
+    }
     if (ev.target.id !== 'lineText') return;
     /* Enter saves; Shift+Enter is not a break — nothing here is multi-line. */
     if (ev.key === 'Enter') {
@@ -268,6 +325,10 @@ function bindGlobalEvents() {
     var session = activeSession();
     if (session) exportSession(session.id, { adif: false, json: true });
   });
+  $('#btnExportAudio').addEventListener('click', function () {
+    var session = activeSession();
+    if (session) exportSession(session.id, { adif: false, json: false, audio: true });
+  });
   $('#screen-log').addEventListener('click', function (ev) {
     var button = ev.target.closest('[data-action]');
     if (!button) return;
@@ -289,6 +350,10 @@ function bindGlobalEvents() {
       renderLogTable();
     }
     if (action === 'delete-qso') deleteQso(button.dataset.id);
+    if (action === 'play-qso') {
+      var qso = liveQso(button.dataset.id);
+      if (qso) audioPlayQso(qso);
+    }
   });
   $('#screen-log').addEventListener('submit', function (ev) {
     var form = ev.target.closest('form[data-edit-id]');

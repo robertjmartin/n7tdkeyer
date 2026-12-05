@@ -104,6 +104,52 @@ type in the real page before you take the screenshot.
 VMs and in containers); try without it first. Screenshots are files on the VM;
 copy them back with `scp` if you want to view them locally.
 
+## Session audio
+
+Recording is real, not simulated. `js/audio.js` calls `getUserMedia` with
+echo cancellation, noise suppression and AGC switched off, routes the stream
+through an `AudioContext` so line offsets come from the audio clock, and feeds
+`MediaRecorder` Opus in WebM at about 10 kbps in one-second chunks. Audio lives
+in its own IndexedDB database, `n7td-audio` (`takes` and `chunks`), never in the
+log's database, and the bytes never enter a transcript sidecar.
+
+- **Recording never starts itself.** Starting or entering a session leaves the
+  recorder idle and the station-strip cell reads `No audio`; the cell (or the
+  playback bar's record button) is the only thing that begins the first take.
+- **A take is the recording between pauses.** `Pause recording` in the playback
+  bar or the station-strip audio cell ends the take; `Resume` starts a new one
+  with a new id and its own zero. Every start and stop writes an italic notice
+  line, and an unasked stop records why it ended (`input lost`, `phone slept`,
+  `app closed`, `encoder error`). A take left open by a crash is closed as
+  `app closed` at the next start, with its end set to the last flushed chunk.
+- **Every RX and TX line carries an `audio` span.** On RX it is the first to
+  last keystroke; on TX it is the first Keyer confirmation minus the character's
+  duration, so the span starts at key-down and ends at key-up. `NT` and notice
+  lines carry none. A QSO carries one span per take it crossed.
+- **Playback needs the recorder paused**, because with the browser's speech
+  processing off the speaker feeds the microphone. `Ctrl`+`↑`/`↓` steps the
+  review cursor and plays each line, `Ctrl`+`Space` plays continuously from the
+  cursor, `Esc` stops, and `Ctrl`+`Shift`+`Space` opens the correction editor.
+- **`Line padding`** in Settings (default 0.5 s) widens every span at playback
+  time; the stored offset never changes. Playback the QSO from a Log row, or
+  export each take from the Log header.
+- Microphone permission and `enumerateDevices` labels are permission-bound; the
+  Settings input list offers `Allow microphone to list inputs` until the grant,
+  and `Test` records five seconds to a scratch buffer and plays it back.
+
+To exercise audio headlessly, launch Chromium with a fake device and the
+permission already granted:
+
+```sh
+chromium --headless --disable-gpu --remote-debugging-port=9222 \
+  --user-data-dir=/tmp/prototype-profile \
+  --use-fake-ui-for-media-stream --use-fake-device-for-media-stream \
+  --window-size=1280,900 http://localhost:8000/
+```
+
+Then read `audioState.status`, `audioState.takes`, `db.qsos[0].audio` and
+`db.lines` over `Runtime.evaluate`, as in the screenshot harness above.
+
 ## The Keyer link
 
 The Keyer is a real serial link, not a stand-in. `js/serial.js` is the only

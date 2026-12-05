@@ -51,6 +51,8 @@
           <button type="button" class="jump" id="jumpLatest" hidden>Jump to latest</button>
         </div>
 
+        <div class="playback" id="playbackBar" hidden></div>
+
         <div class="qso-bar" id="qsoBar" hidden></div>
 
         <div class="line-pane" id="linePane" hidden aria-label="Selected transcript line"></div>
@@ -117,6 +119,7 @@
           <div class="row">
             <button type="button" class="btn" id="btnExportAdif">Export ADIF</button>
             <button type="button" class="btn" id="btnExportJson">Export transcript</button>
+            <button type="button" class="btn" id="btnExportAudio">Export audio</button>
           </div>
         </div>
 
@@ -150,22 +153,28 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h2>Account &amp; sync</h2><span class="badge">placeholder</span></div>
-        <p class="small muted">Optional. The log works without it. This prototype does not talk to a server — every control here is a placeholder.</p>
+        <div class="card-head"><h2>Session audio</h2><span class="badge" id="audioBadge">off</span></div>
+        <div class="row" style="margin-bottom:.55rem">
+          <label class="switch"><input type="checkbox" id="sRecordAudio"> Record session audio</label>
+          <button type="button" class="btn small-btn" id="btnAudioTest">Test</button>
+        </div>
         <div class="grid2">
-          <label class="field"><span>Email</span><input id="acctEmail" type="email" placeholder="you@example.com" spellcheck="false" autocomplete="username"></label>
-          <label class="field"><span>Password</span><input id="acctPass" type="password" placeholder="at least 8 characters" autocomplete="current-password"></label>
+          <div class="field"><span>Input</span>
+            <select id="sAudioInput"><option value="">Default input</option></select>
+            <button type="button" class="btn small-btn" id="btnMicPermit" hidden>Allow microphone to list inputs</button>
+          </div>
+          <div class="field"><span>Line padding</span>
+            <div class="pad-row">
+              <input type="range" id="sPad" min="0" max="2" step="0.1" value="0.5">
+              <span class="val" id="sPadVal">0.5 s</span>
+            </div>
+          </div>
         </div>
-        <div class="row" style="margin-top:.7rem">
-          <button type="button" class="btn primary" id="btnCreateAcct">Create account</button>
-          <button type="button" class="btn" id="btnSignIn">Sign in</button>
+        <div class="row" style="margin-top:.4rem">
+          <span class="small muted" id="audioFacts">No audio for this session</span>
+          <button type="button" class="btn small-btn ghost" id="btnAudioDeleteAll">Delete this session's audio</button>
         </div>
-        <p class="hint-line">The first upload waits for address verification. Nothing else needs an account.</p>
-        <div class="row" style="margin-top:.9rem">
-          <label class="switch"><input type="checkbox" id="sSyncText"> Sync transcript text</label>
-          <label class="switch"><input type="checkbox" id="sSyncCell"> Sync over cellular</label>
-        </div>
-        <label class="field" style="margin-top:.8rem"><span>Server</span><input id="sServer" spellcheck="false"></label>
+        <div class="take-list" id="takeList"></div>
       </div>
 
       <div class="card">
@@ -243,7 +252,6 @@
           <button type="button" class="btn ghost" id="btnDiagClear">Clear</button>
         </div>
       </div>
-      <p class="small muted" id="syncMeta">Sync — placeholder, no account.</p>
       <p class="small muted">Raw frame monitor, both directions. Hand commands: <code>ID</code>, <code>PING</code>, <code>CFG</code>, <code>SPD 30</code>, <code>FSPD 15</code>, <code>STOP</code>, <code>SEND TEST</code>.</p>
       <div class="diag-log" id="diagLog"></div>
       <form class="diag-send" id="diagForm" autocomplete="off">
@@ -267,6 +275,7 @@
 <script src="js/export.js"></script>
 <script src="js/operate.js"></script>
 <script src="js/transcript.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/composer.js"></script>
 <script src="js/linepane.js"></script>
 <script src="js/sessions.js"></script>

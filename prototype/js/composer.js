@@ -26,6 +26,7 @@ function act() {
       return;
     }
     ui.openQso = { openerId: line.id, call: call };
+    noticeLine('QSO opened · ' + call);
     save();
     renderOperate();
     focusInput();
@@ -50,7 +51,13 @@ function logQso() {
   }
 
   var lines = sessionLines(session.id);
-  var at = lines.indexOf(opener);
+  var at = -1;
+  lines.forEach(function (line, index) { if (line.id === opener.id) at = index; });
+  if (at < 0) {
+    ui.openQso = null;
+    renderOperate();
+    return;
+  }
   var after = lines.slice(at + 1);
   var d = deriveQso(opener, after, session);
 
@@ -85,9 +92,29 @@ function logQso() {
     updatedAt: now,
     deletedAt: null
   };
+
+  /* One span per take the QSO carried on in, in the order it met them: a
+   * break inside a contact gives it two parts, never a hole. */
+  var spans = [];
+  var byTake = {};
+  for (var k = at; k < lines.length; k++) {
+    var item = lines[k];
+    if (item.dir === 'notice' || !item.audio) continue;
+    var span = byTake[item.audio.take];
+    if (!span) {
+      span = { take: item.audio.take, from: item.audio.from, to: item.audio.to };
+      byTake[item.audio.take] = span;
+      spans.push(span);
+    } else {
+      span.from = Math.min(span.from, item.audio.from);
+      span.to = Math.max(span.to, item.audio.to);
+    }
+  }
+  qso.audio = spans;
   db.qsos.push(qso);
 
   for (var j = at; j < lines.length; j++) {
+    if (lines[j].dir === 'notice') continue;
     lines[j].qsoId = qso.id;
   }
   opener.opener = true;
@@ -95,6 +122,7 @@ function logQso() {
   ui.exportAnyway = false;
   save();
 
+  noticeLine('QSO logged · ' + qso.call);
   renderOperate();
   focusInput();
   toast('Logged ' + qso.call);
@@ -156,7 +184,15 @@ function sendText(text, source) {
 
 function stopSend() {
   if (!ui.sending) return false;
+  var lineId = ui.sending.lineId;
   keyerStopSend();
+  var line = findLineById(lineId);
+  if (line && line.aborted) {
+    var total = String(line.queued || '').length;
+    var sent = String(line.text || '').length;
+    var left = Math.max(0, total - sent);
+    if (left) noticeLine('Send stopped · ' + left + ' of ' + total + ' characters unkeyed');
+  }
   renderOperate();
   return true;
 }

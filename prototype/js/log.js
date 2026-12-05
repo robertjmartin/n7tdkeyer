@@ -37,6 +37,7 @@ function renderLog() {
     '</div>' +
     '<p class="small ' + (db.exports[session.id] ? 'ok-text' : 'warn-text') + '" style="margin:.5rem 0 0">' +
       esc(exportLabel(session.id)) + ' — export is the primary backup.' +
+      ' <span class="audio-fact">' + esc(audioFactsText()) + '</span>' +
     '</p>';
 
   var lint = lintRefs(session, qsos);
@@ -73,14 +74,21 @@ function renderLogTable() {
       var bad = !isValidRef(r.ref, r.type);
       return '<span class="' + (bad ? 'ref-bad' : '') + '">' + esc(r.ref) + '</span>';
     }).join(' · ');
+    var parts = (q.audio || []).length;
+    var clipMs = audioQsoClipMs(q);
+    var clipLabel = clipMs
+      ? fmtDuration(clipMs) + (parts > 1 ? ' · ' + parts + ' parts' : '')
+      : '';
     html += '<tr>' +
-      '<td class="mono">' + esc(q.dateUtc + ' ' + q.timeOnUtc) + '</td>' +
+      '<td class="mono">' + esc(q.dateUtc + ' ' + q.timeOnUtc) +
+        (clipLabel ? '<div class="clip">' + esc(clipLabel) + '</div>' : '') + '</td>' +
       '<td class="mono">' + esc(q.call) + '</td>' +
       '<td class="mono">' + esc(q.band || '—') + '</td>' +
       '<td class="mono">' + esc(q.freqKhz != null ? (Number(q.freqKhz) / 1000).toFixed(3) : '—') + '</td>' +
       '<td class="mono' + (!q.rstRcvd ? ' warn' : '') + '">' + esc(q.rstSent || '—') + ' / ' + esc(q.rstRcvd || '—') + '</td>' +
       '<td class="mono">' + (refs || '—') + '</td>' +
       '<td class="actions-cell">' +
+        (parts ? '<button type="button" class="btn small-btn" data-action="play-qso" data-id="' + esc(q.id) + '">Play</button> ' : '') +
         '<button type="button" class="btn small-btn" data-action="edit-qso" data-id="' + esc(q.id) + '">Edit</button> ' +
         '<button type="button" class="btn small-btn ghost" data-action="delete-qso" data-id="' + esc(q.id) + '">Delete</button>' +
       '</td>' +
