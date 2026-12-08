@@ -31,7 +31,6 @@ void Keyer::begin(uint32_t now) {
     phase_start_ = now;
     phase_dur_ = 0;
     cur_dash_ = false;
-    pending_dash_ = false;
     abort_pending_ = false;
 
     clear_paddle();
@@ -286,15 +285,15 @@ void Keyer::latch_memory() {
     if (src_ != Src::Paddle) {
         return;
     }
-    // During the inter-element gap cur_dash_ still names the mark that just
-    // ended, so the element to compare against is the one about to be keyed.
-    // Otherwise a contact that is already scheduled re-latches here and is
-    // keyed twice: .- comes out as .-- and the operator cannot send an A.
-    const bool next_dash = (st_ == St::ElemGap) ? pending_dash_ : cur_dash_;
-    if (dot_ && next_dash) {
+    // The element to compare against is the one being keyed right now. In the
+    // inter-element gap nothing is on the air yet, and decide_next() clears
+    // this memory as it chooses, so a contact touched anywhere in the gap is
+    // remembered exactly once even if it is released before the gap ends.
+    const bool gap = (st_ == St::ElemGap);
+    if (dot_ && (gap || cur_dash_)) {
         dot_mem_ = true;
     }
-    if (dash_ && !next_dash) {
+    if (dash_ && (gap || !cur_dash_)) {
         dash_mem_ = true;
     }
     if (dot_ && dash_) {
@@ -441,14 +440,11 @@ void Keyer::advance(uint32_t at) {
                 token_done(at);
             }
         } else {
-            const int8_t next = decide_next();
-            if (next >= 0) {
-                pending_dash_ = (next == 1);
-                enter_gap(St::ElemGap, at, unit_us());
-            } else {
-                end_paddle_char();
-                enter_gap(St::TailGap, at, 3u * unit_us());
-            }
+            // The next element is not chosen yet: the operator still has the
+            // whole inter-element gap to start the dash of a .- or a V. That
+            // is what keeps a slightly late paddle press in the same
+            // character instead of splitting an A into E T.
+            enter_gap(St::ElemGap, at, unit_us());
         }
         break;
 
@@ -456,7 +452,15 @@ void Keyer::advance(uint32_t at) {
         if (src_ == Src::App) {
             start_mark(at, morse::is_dash(code_, elem_i_));
         } else {
-            start_mark(at, pending_dash_);
+            const int8_t next = decide_next();
+            if (next >= 0) {
+                start_mark(at, next == 1);
+            } else {
+                end_paddle_char();
+                // One of the three letter-gap units has already run as this
+                // element gap, so the character keeps its standard spacing.
+                enter_gap(St::TailGap, at, 2u * unit_us());
+            }
         }
         break;
 

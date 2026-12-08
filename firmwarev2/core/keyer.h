@@ -103,7 +103,6 @@ class Keyer {
     uint32_t phase_start_ = 0;
     uint32_t phase_dur_ = 0;
     bool cur_dash_ = false;
-    bool pending_dash_ = false;
     bool abort_pending_ = false;
 
     // Paddle debounce (~5 ms) and iambic memory. Muted, this still follows the
