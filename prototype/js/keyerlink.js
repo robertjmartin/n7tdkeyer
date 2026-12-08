@@ -57,11 +57,14 @@ var HAND_SEND_ID = 0;
 /* The Keyer setting that means a real port rather than the simulator. */
 var USB_PORT = '__usb';
 
-/* A paddle pause: under 400 ms is still inside a character, 400 ms to 2 s is
- * the only evidence of a word gap (the Keyer reports characters, never
- * spaces), and longer ends the line. */
+/* A paddle pause: under 400 ms is still inside a word, 400 ms to 5 s is the
+ * only evidence of a word gap (the Keyer reports characters, never spaces),
+ * and 5 s or more ends the line. It is a pause, not the interval between
+ * reports: the Keyer reports a character when it has finished keying it, so
+ * the character's own keying comes off the interval first - see
+ * paddlePauseMs(). */
 var PADDLE_WORD_MS = 400;
-var PADDLE_IDLE_MS = 2000;
+var PADDLE_IDLE_MS = 5000;
 
 var keyer = {
   adapter: null,
@@ -858,6 +861,50 @@ function keyerMutedPaddle() {
   toast('Paddle muted — nothing keyed.');
 }
 
+/* SK and BK are the prosigns a paddle can reach; AR, BT and KN share their
+ * sequences with '+', '=' and '(', so a paddle reports the character. */
+var PADDLE_PROSIGN_CODES = {
+  '<AR>': '.-.-.', '<SK>': '...-.-', '<BT>': '-...-', '<KN>': '-.--.', '<BK>': '-...-.-'
+};
+
+/* One unit at the speed the app pushed to the Keyer. */
+function paddleUnitMs() {
+  return 1200 / Math.max(5, Number(db.settings.wpm) || 25);
+}
+
+/* The marks, intra-character gaps and closing element gap of one paddle
+ * character: what the Keyer spends between starting the character and
+ * reporting it. */
+function paddleKeyedMs(token) {
+  var code = PADDLE_PROSIGN_CODES[token] ||
+    MORSE_CODES[String(token || '').charAt(0).toUpperCase()];
+  if (!code) return 0;
+  var units = 1; // the element gap the Keyer waits out before it reports
+  for (var i = 0; i < code.length; i++) {
+    units += code.charAt(i) === '-' ? 3 : 1;
+    if (i < code.length - 1) units += 1;
+  }
+  return units * paddleUnitMs();
+}
+
+/* The operator's pause inside the interval between two TXKEY frames: the
+ * previous character's letter gap and the arriving character's keying come
+ * off it. Measuring the pause rather than the interval is what puts every
+ * character on the same PADDLE_WORD_MS and PADDLE_IDLE_MS rules. */
+function paddlePauseMs(gap, token) {
+  var keyed = paddleKeyedMs(token);
+  if (!keyed) return 0; // a token this app cannot measure earns no space
+  return Math.round(gap - 2 * paddleUnitMs() - keyed);
+}
+
+/* The line closes after PADDLE_IDLE_MS of actual pause. From the report the
+ * pause starts one letter gap later, and the longest character (BK) may still
+ * be keying inside it, so the timer allows for both; otherwise a long
+ * character sent after a short pause would have the line end underneath it. */
+function paddleIdleMs() {
+  return Math.round(PADDLE_IDLE_MS + 2 * paddleUnitMs() + paddleKeyedMs('<BK>'));
+}
+
 /* A paddle character is TX text the app did not queue: it lands in the
  * transcript the moment the Keyer reports it. */
 function keyerPaddle(token) {
@@ -867,8 +914,8 @@ function keyerPaddle(token) {
   if (!session) return;
 
   var now = Date.now();
-  var gap = keyer.paddle ? now - keyer.paddle.last : 0;
-  if (keyer.paddle && gap >= PADDLE_IDLE_MS) keyerPaddleFlush();
+  var pause = keyer.paddle ? paddlePauseMs(now - keyer.paddle.last, text) : 0;
+  if (pause >= PADDLE_IDLE_MS) keyerPaddleFlush();
 
   if (!keyer.paddle) {
     var fresh = {
@@ -885,10 +932,10 @@ function keyerPaddle(token) {
     };
     db.lines.push(fresh);
     keyer.paddle = { lineId: fresh.id, last: now };
-    gap = 0;
+    pause = 0;
   }
 
-  if (gap >= PADDLE_WORD_MS && gap < PADDLE_IDLE_MS) text = ' ' + text;
+  if (pause >= PADDLE_WORD_MS) text = ' ' + text;
 
   var line = keyerLineById(keyer.paddle.lineId);
   if (line) {
@@ -899,7 +946,7 @@ function keyerPaddle(token) {
   keyer.paddle.last = now;
 
   clearTimeout(keyer.idle);
-  keyer.idle = setTimeout(keyerPaddleFlush, PADDLE_IDLE_MS);
+  keyer.idle = setTimeout(keyerPaddleFlush, paddleIdleMs());
   if (ui.screen === 'operate') renderTranscript();
 }
 
