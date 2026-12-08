@@ -134,6 +134,43 @@ void paddle_tests() {
         CHECK_EQ("held dash keyed once", (int)fake::pulses().size(), 2);
         CHECK(r.txkey('A'));
 
+        // A dash tapped after the dot's mark, inside the inter-element gap and
+        // released again before that gap ends, still belongs to the same
+        // character: .- is A, not E followed by T.
+        r.reset();
+        r.frame(core::op::kModeB);
+        fake::dot_pressed = true;
+        r.run(20000);
+        fake::dot_pressed = false;
+        r.run(50000);              // the dot's mark ended at 60 ms
+        fake::dash_pressed = true; // tapped in the gap 60..120 ms
+        r.run(20000);
+        fake::dash_pressed = false;
+        r.run(600000);
+        CHECK_EQ("gap dash joins the character", (int)fake::pulses().size(), 2);
+        CHECK(r.txkey('A'));
+
+        // The same gap press for every element of V: ...- is one character.
+        r.reset();
+        fake::dot_pressed = true;
+        r.run(20000);
+        fake::dot_pressed = false;
+        r.run(50000); // dot 2 tapped in the gap
+        fake::dot_pressed = true;
+        r.run(20000);
+        fake::dot_pressed = false;
+        r.run(100000); // dot 3 tapped in the gap
+        fake::dot_pressed = true;
+        r.run(20000);
+        fake::dot_pressed = false;
+        r.run(100000); // the dash tapped in the gap
+        fake::dash_pressed = true;
+        r.run(30000);
+        fake::dash_pressed = false;
+        r.run(600000);
+        CHECK_EQ("V: four marks", (int)fake::pulses().size(), 4);
+        CHECK(r.txkey('V'));
+
         // A paddle sends ...-.- as SK, the one prosign that has no character.
         uint8_t token = 0;
         CHECK_TRUE(core::morse::token_of_pattern(core::morse::seq(1, 1, 1, 2, 1, 2), 6, &token),
