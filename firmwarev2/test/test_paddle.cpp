@@ -120,6 +120,20 @@ void paddle_tests() {
         CHECK_EQ("two marks", (int)fake::pulses().size(), 2);
         CHECK(r.txkey('A'));
 
+        // A dash held across its own element must not be re-latched during the
+        // inter-element gap: .- is A, not .-- (W).
+        r.reset();
+        r.frame(core::op::kModeB);
+        fake::dot_pressed = true;
+        r.run(40000);
+        fake::dot_pressed = false;
+        fake::dash_pressed = true; // inside the dot's element: remembered
+        r.run(210000);             // held through the 180 ms dash element
+        fake::dash_pressed = false;
+        r.run(600000);
+        CHECK_EQ("held dash keyed once", (int)fake::pulses().size(), 2);
+        CHECK(r.txkey('A'));
+
         // A paddle sends ...-.- as SK, the one prosign that has no character.
         uint8_t token = 0;
         CHECK_TRUE(core::morse::token_of_pattern(core::morse::seq(1, 1, 1, 2, 1, 2), 6, &token),

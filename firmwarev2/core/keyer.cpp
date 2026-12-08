@@ -286,10 +286,15 @@ void Keyer::latch_memory() {
     if (src_ != Src::Paddle) {
         return;
     }
-    if (dot_ && cur_dash_) {
+    // During the inter-element gap cur_dash_ still names the mark that just
+    // ended, so the element to compare against is the one about to be keyed.
+    // Otherwise a contact that is already scheduled re-latches here and is
+    // keyed twice: .- comes out as .-- and the operator cannot send an A.
+    const bool next_dash = (st_ == St::ElemGap) ? pending_dash_ : cur_dash_;
+    if (dot_ && next_dash) {
         dot_mem_ = true;
     }
-    if (dash_ && !cur_dash_) {
+    if (dash_ && !next_dash) {
         dash_mem_ = true;
     }
     if (dot_ && dash_) {
