@@ -27,7 +27,11 @@ src/
   state.js         working copy, defaults, repository handle, session lookup
   repository.js    IndexedDB log store with diff-and-commit
   serial.js        the Keyer transport seam and its frame codec
-  keyerlink.js     the Keyer protocol and send queue
+  domain/keyer-text.js        CW text, tokens, prosigns and the morse table
+  platform/keyer/protocol.js  opcodes, frame text, named commands
+  platform/keyer/client.js    connection, send queue, paddle timing, mute
+  app/keyer-link.js           the client's events applied to the log
+  ui/components/tx-ink.js     the transcript's TX ink
   parse.js         calls, refs, reports, grid, derivation
   export.js        ADIF, transcript sidecar, ref lint
   audio.js         recording, playback, take storage
@@ -199,8 +203,10 @@ Then read the state through the module handle: `window.__logger.db.lines`,
 
 The Keyer is a real serial link, not a stand-in. `src/serial.js` is the only
 place that touches `navigator.serial`, and it carries bytes plus the frame
-codec: `0x7E | OP | LEN | payload | CRC8`. `src/keyerlink.js` names the opcodes
-and speaks [`keyer_protocol_v2.md`](../keyer_protocol_v2.md) over it. The
+codec: `0x7E | OP | LEN | payload | CRC8`. `src/platform/keyer/protocol.js`
+names the opcodes and `src/platform/keyer/client.js` speaks
+[`keyer_protocol_v2.md`](../keyer_protocol_v2.md) over it, emitting events that
+`src/app/keyer-link.js` turns into transcript lines and saves. The
 simulated adapter decodes and answers the same frames `core/dispatch.cpp`
 does, so the page works and the app's own decoder is exercised without
 hardware.

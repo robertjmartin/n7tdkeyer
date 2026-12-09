@@ -1,6 +1,6 @@
 import { activeSession, findLineById, sessionLines } from './app/selectors.js';
 import { audioRxSpan, lineHasAudio } from './audio.js';
-import { keyerLineInkHtml } from './keyerlink.js';
+import { txInkHtml } from './ui/components/tx-ink.js';
 import { renderBanner, renderQsoBar, resetPill } from './operate.js';
 import { db, save, ui } from './state.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
@@ -150,7 +150,7 @@ export function renderTranscript() {
     var text = document.createElement('span');
     text.className = 'text';
     if (line.dir === 'tx' && line.queued) {
-      text.innerHTML = keyerLineInkHtml(line);
+      text.innerHTML = txInkHtml(line);
     } else {
       text.textContent = line.text;
     }

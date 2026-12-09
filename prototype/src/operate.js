@@ -1,6 +1,6 @@
 import { activeSession, openDerived, sessionLines } from './app/selectors.js';
 import { audioChipHtml, renderPlaybackBar } from './audio.js';
-import { keyer, keyerChipState, keyerMuteTyping } from './keyerlink.js';
+import { keyer, keyerChipState, keyerMuteTyping } from './app/keyer-link.js';
 import { renderLinePane } from './linepane.js';
 import { deriveQso, source } from './domain/parse.js';
 import { MACRO_LABELS, db, ui } from './state.js';

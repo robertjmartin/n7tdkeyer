@@ -2,7 +2,7 @@ import { activeSession } from './app/selectors.js';
 import { COLOR_KEYS, DEFAULT_SETTINGS, safeColor } from './domain/model.js';
 import { audioDeleteSessionAudio, audioDeleteTake, audioEndTake, audioRequestPermission, audioState, audioTest, renderAudioSettings } from './audio.js';
 import { stopSend } from './composer.js';
-import { USB_PORT, keyer, keyerConnect, keyerDisconnect, keyerSetting } from './keyerlink.js';
+import { USB_PORT, keyer, keyerConnect, keyerDisconnect, keyerSetting } from './app/keyer-link.js';
 import { renderMacros } from './operate.js';
 import { applyTheme, db, save, toast, ui } from './state.js';
 import { esc } from './domain/format.js';

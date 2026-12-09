@@ -3,7 +3,7 @@ import { go } from './app.js';
 import { audioCorrect, audioMarkRxStart, audioPause, audioPlayLine, audioPlayQso, audioReplaySelected, audioReviewMove, audioReviewToggle, audioSetCursor, audioStart, audioState, audioStop, lineHasAudio, toggleAudio } from './audio.js';
 import { act, commitRx, sendMacro, sendNote, sendTyped, stopSend, toggleKeyer } from './composer.js';
 import { handleDiagCommand, renderDiagnostics } from './diagnostics.js';
-import { keyerMuteTyping, togglePaddleMute } from './keyerlink.js';
+import { keyerMuteTyping, togglePaddleMute } from './app/keyer-link.js';
 import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, insertNoteAfterSelected, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from './linepane.js';
 import { deleteQso, exportActiveAdif, renderLogTable, saveQsoEdit } from './log.js';
 import { focusInput, resetPill, updatePill } from './operate.js';

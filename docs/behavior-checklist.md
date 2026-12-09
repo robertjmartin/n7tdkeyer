@@ -90,7 +90,8 @@ bookkeeping only; playback and span rules are still walked by hand.
 | Typing mutes the paddle; swallowed presses report once as `TXMUTED` | manual |
 | `Ctrl`+`M` mutes the paddle by hand and survives a Keyer reboot | manual |
 | A reconnect rewrites `SPD`, `MODE`, `SIDE`, `TONE`, `VOL`, `FSPD` | manual |
-| A Keyer on another protocol version is disconnected, not guessed at | manual |
+| A Keyer on another protocol version is disconnected, not guessed at | `keyer.test.js` |
+| The Keyer client is DOM-free: a fake transport replays `READY`, `SEND`, `TXAPP`, `ABORT` and `SPD` and produces the same ink, queue and refusals | `keyer.test.js` |
 
 ## Session audio
 

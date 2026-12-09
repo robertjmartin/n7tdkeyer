@@ -1,6 +1,7 @@
 import { activeSession, findLineById, openDerived, sessionLines } from './app/selectors.js';
 import { go } from './app.js';
-import { keyer, keyerChunks, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, keyerStopSend } from './keyerlink.js';
+import { keyer, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, keyerStopSend } from './app/keyer-link.js';
+import { keyerChunks } from './domain/keyer-text.js';
 import { focusInput, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
 import { deriveQso, extractCall, resolveMacro, source } from './domain/parse.js';
 import { db, save, toast, ui } from './state.js';

@@ -1,4 +1,4 @@
-import { USB_PORT, keyer, keyerLabel, keyerWrite } from './keyerlink.js';
+import { USB_PORT, keyer, keyerLabel, keyerWrite } from './app/keyer-link.js';
 import { db, save, storagePersisted, ui } from './state.js';
 import { esc, fmtTime, nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -41,8 +41,8 @@ export function renderDiagnostics() {
   log.scrollTop = log.scrollHeight;
 }
 
-/* The monitor sends the named command the operator typed; keyerlink turns it
- * into a frame, and the reply that comes back is the Keyer's. */
+/* The monitor sends the named command the operator typed; the Keyer client
+ * turns it into a frame, and the reply that comes back is the Keyer's. */
 export function handleDiagCommand(raw) {
   var value = String(raw || '').trim();
   if (!value) return;

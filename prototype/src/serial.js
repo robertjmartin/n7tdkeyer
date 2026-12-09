@@ -11,8 +11,8 @@
  *   label         what the screens call it
  *
  * The frame codec lives here because it is about the wire, not about what a
- * frame means: keyerlink.js names the opcodes and keyer_protocol_v2.md is the
- * contract. The simulated adapter answers the same frames core/dispatch.cpp
+ * frame means: platform/keyer/protocol.js names the opcodes and
+ * keyer_protocol_v2.md is the contract. The simulated adapter answers the same frames core/dispatch.cpp
  * does, so the decoder above it is exercised without hardware.
  */
 

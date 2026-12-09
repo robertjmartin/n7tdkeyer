@@ -1,7 +1,8 @@
 import { activeSession, findLineById, lineIndexOf, liveQso, previousQsoFor, sessionLines } from './app/selectors.js';
 import { lineHasAudio } from './audio.js';
 import { sendText } from './composer.js';
-import { keyer, keyerConnected, keyerLineInkHtml, keyerMuteTyping } from './keyerlink.js';
+import { keyer, keyerConnected, keyerMuteTyping } from './app/keyer-link.js';
+import { txInkHtml } from './ui/components/tx-ink.js';
 import { focusInput, renderOperate } from './operate.js';
 import { deriveQso, extractCall } from './domain/parse.js';
 import { db, save, toast, ui } from './state.js';
@@ -234,7 +235,7 @@ export function renderLinePane(force) {
       '</div>';
   } else {
     var shown = line.dir === 'tx' && line.queued
-      ? keyerLineInkHtml(line)
+      ? txInkHtml(line)
       : esc(line.text || '');
     body =
       '<div class="pane-text mono">' + shown + '</div>' +
