@@ -414,7 +414,8 @@ padding playback, QSO clip and take export unchanged on the W0.4 suite.
 **W1.7** `events.js` splits into `ui/screens/*/bind.js` plus `ui/shell/keyboard.js`.
 A screen's bind file may only call its own actions and the shared store. Add
 `import/no-restricted-paths` (or `eslint-plugin-boundaries`) enforcing §4.
-*Accept:* lint fails on an illegal import; no file over ~300 lines except audio player.
+*Accept:* lint fails on an illegal import; `events.js` is gone and no module mixes two
+screens' handlers. File size is not a target — split at logical boundaries, not line counts.
 
 **Exit criterion:** the pages behave as before, are tree-shaken into a bundle, and no
 module can reach across a layer without the lint step failing.
