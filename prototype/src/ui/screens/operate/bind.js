@@ -1,80 +1,19 @@
-import { activeSession, findLineById, liveQso, sessionById } from './app/selectors.js';
-import { go } from './app.js';
-import { audioCorrect, audioMarkRxStart, audioPause, audioPlayLine, audioPlayQso, audioReplaySelected, audioReviewMove, audioReviewToggle, audioSetCursor, audioStart, audioState, audioStop, lineHasAudio, toggleAudio } from './audio.js';
-import { act, commitRx, sendMacro, sendNote, sendTyped, stopSend, toggleKeyer } from './composer.js';
-import { handleDiagCommand, renderDiagnostics } from './diagnostics.js';
-import { keyerMuteTyping, togglePaddleMute } from './app/keyer-link.js';
-import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, insertNoteAfterSelected, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from './linepane.js';
-import { deleteQso, exportActiveAdif, renderLogTable, saveQsoEdit } from './log.js';
-import { focusInput, resetPill, updatePill } from './operate.js';
-import { armDeleteSession, enterSession, exportSession, renderExportNudge, startSession, updateRefHint } from './sessions.js';
-import { bindSettings } from './settings.js';
-import { db, save, ui } from './state.js';
-import { nowIso } from './domain/format.js';
-import { $ } from './ui/dom.js';
+import { activeSession, findLineById } from '../../../app/selectors.js';
+import { audioCorrect, audioMarkRxStart, audioPause, audioPlayLine, audioReplaySelected, audioReviewMove, audioReviewToggle, audioSetCursor, audioStart, audioState, audioStop, lineHasAudio, toggleAudio } from '../../../audio.js';
+import { act, commitRx, sendMacro, sendNote, sendTyped, stopSend, toggleKeyer } from '../../../composer.js';
+import { keyerMuteTyping } from '../../../app/keyer-link.js';
+import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, insertNoteAfterSelected, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from '../../../linepane.js';
+import { focusInput, resetPill, updatePill } from '../../../operate.js';
+import { nowIso } from '../../../domain/format.js';
+import { ui } from '../../../state.js';
+import { $ } from '../../dom.js';
 
-/* N7TD Logger — prototype events.
- * Tabs, keyboard, screens, input and Settings.
- * ES module: imports what it uses. */
+/* N7TD Logger — Operate screen bindings.
+ * The composer, macros, station strip, playback bar, transcript and line pane.
+ * Only this screen's controls are bound here; the shared key map is in
+ * ui/shell/keyboard.js. */
 
-export function bindGlobalEvents() {
-  $('#tabs').addEventListener('click', function (ev) {
-    var tab = ev.target.closest('.tab');
-    if (tab) go(tab.dataset.screen);
-  });
-
-  $('#btnPaddleMute').addEventListener('click', function () { togglePaddleMute(); });
-
-  document.addEventListener('click', function (ev) {
-    var goto = ev.target.closest('[data-go]');
-    if (goto) go(goto.dataset.go);
-  });
-
-  document.addEventListener('keydown', function (ev) {
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.code === 'KeyM') {
-      ev.preventDefault();
-      togglePaddleMute();
-      return;
-    }
-    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ui.selectedLineId &&
-        (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
-      ev.preventDefault();
-      audioReviewMove(ev.key === 'ArrowUp' ? -1 : 1);
-      return;
-    }
-    if (ui.screen === 'operate' && activeSession()) {
-      if (ev.key === 'Escape' && ui.selectedLineId) {
-        ev.preventDefault();
-        clearLineSelection();
-        return;
-      }
-      if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') &&
-          !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
-        var tag = (ev.target && ev.target.tagName ? ev.target.tagName : '').toLowerCase();
-        if (tag !== 'textarea' && tag !== 'select') {
-          ev.preventDefault();
-          stepSelection(ev.key === 'ArrowUp' ? -1 : 1);
-          return;
-        }
-      }
-    }
-    if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
-      var map = { Digit1: 'operate', Digit2: 'sessions', Digit3: 'log', Digit4: 'settings', Digit5: 'diagnostics' };
-      if (map[ev.code]) {
-        ev.preventDefault();
-        go(map[ev.code]);
-        return;
-      }
-    }
-    if (ev.key === 'Shift' || ev.key === 'Control' || ev.key === 'Meta') updatePill(ev);
-  });
-
-  document.addEventListener('keyup', function (ev) {
-    if (ev.key === 'Shift' || ev.key === 'Control' || ev.key === 'Meta') updatePill(ev);
-  });
-
-  window.addEventListener('blur', resetPill);
-
+export function bindOperate() {
   $('#input').addEventListener('input', function (ev) {
     var input = ev.target;
     var start = input.selectionStart;
@@ -297,105 +236,4 @@ export function bindGlobalEvents() {
     $('#jumpLatest').hidden = true;
     focusInput();
   });
-
-  /* sessions */
-  $('#newSessionForm').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    startSession();
-  });
-  $('#newActivities').addEventListener('change', function () {
-    updateRefHint();
-    renderExportNudge();
-  });
-  $('#screen-sessions').addEventListener('click', function (ev) {
-    var button = ev.target.closest('[data-action]');
-    if (!button) return;
-    var action = button.dataset.action;
-    if (action === 'operate') go('operate');
-    if (action === 'export-active' || action === 'export-session') {
-      var id = action === 'export-active' ? (activeSession() || {}).id : button.dataset.id;
-      if (id) exportSession(id);
-    }
-    if (action === 'enter-session') enterSession(button.dataset.id);
-    if (action === 'delete-session') armDeleteSession(button.dataset.id);
-  });
-  $('#screen-sessions').addEventListener('input', function (ev) {
-    var notes = ev.target.closest('[data-session-notes]');
-    if (!notes) return;
-    var session = sessionById(notes.dataset.sessionNotes);
-    if (!session) return;
-    session.notes = notes.value || null;
-    session.updatedAt = nowIso();
-    save();
-  });
-
-  /* log */
-  $('#logSearch').addEventListener('input', function () {
-    renderLogTable();
-  });
-  $('#btnExportAdif').addEventListener('click', exportActiveAdif);
-  $('#btnExportJson').addEventListener('click', function () {
-    var session = activeSession();
-    if (session) exportSession(session.id, { adif: false, json: true });
-  });
-  $('#btnExportAudio').addEventListener('click', function () {
-    var session = activeSession();
-    if (session) exportSession(session.id, { adif: false, json: false, audio: true });
-  });
-  $('#screen-log').addEventListener('click', function (ev) {
-    var button = ev.target.closest('[data-action]');
-    if (!button) return;
-    var action = button.dataset.action;
-    if (action === 'export-anyway') {
-      ui.exportAnyway = true;
-      exportActiveAdif();
-    }
-    if (action === 'edit-qso') {
-      ui.editQsoId = button.dataset.id;
-      renderLogTable();
-      setTimeout(function () {
-        var input = $('.edit-form input[name="call"]');
-        if (input) input.focus();
-      }, 0);
-    }
-    if (action === 'cancel-edit') {
-      ui.editQsoId = null;
-      renderLogTable();
-    }
-    if (action === 'delete-qso') deleteQso(button.dataset.id);
-    if (action === 'play-qso') {
-      var qso = liveQso(button.dataset.id);
-      if (qso) audioPlayQso(qso);
-    }
-  });
-  $('#screen-log').addEventListener('submit', function (ev) {
-    var form = ev.target.closest('form[data-edit-id]');
-    if (!form) return;
-    ev.preventDefault();
-    saveQsoEdit(form);
-  });
-  $('#screen-log').addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape' && ev.target.closest('form[data-edit-id]')) {
-      ev.preventDefault();
-      ui.editQsoId = null;
-      renderLogTable();
-    }
-  });
-
-  /* diagnostics */
-  $('#diagForm').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var input = $('#diagInput');
-    handleDiagCommand(input.value);
-    input.value = '';
-    input.focus();
-  });
-  $('#btnConnect').addEventListener('click', toggleKeyer);
-  $('#btnDiagClear').addEventListener('click', function () {
-    db.diag = [];
-    save();
-    renderDiagnostics();
-  });
-
-  bindSettings();
 }

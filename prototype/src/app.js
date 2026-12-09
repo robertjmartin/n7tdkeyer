@@ -7,7 +7,7 @@ import { normalizeDb } from './domain/model.js';
 
 import { audioHydrate, audioRefreshDevices, audioSweep, renderAudioSettings } from './audio.js';
 import { renderDiagnostics } from './diagnostics.js';
-import { bindGlobalEvents } from './events.js';
+import { bindGlobalEvents } from './ui/shell/bind.js';
 import { renderLog } from './log.js';
 import { focusInput, renderOperate } from './operate.js';
 import { renderSessions } from './sessions.js';

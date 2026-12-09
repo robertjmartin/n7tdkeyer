@@ -42,7 +42,9 @@ src/
   ui/audio-panel.js           chip, Settings section, take list, playback bar
   operate/transcript/linepane/composer/sessions/log/settings/diagnostics
                    the screens and their components
-  events.js        global event binding
+  ui/shell/bind.js            the one entry that binds events at boot
+  ui/shell/keyboard.js        the global key map (Alt+1…5, Ctrl+M, arrows)
+  ui/screens/*/bind.js        each screen's own controls
   util.js          formatting, escaping, downloads
 ```
 
@@ -54,6 +56,7 @@ dependencies):
 ```sh
 npm install          # once: Playwright's test runner
 npm test             # domain: parsing, derivation, ADIF, corrections (no browser)
+npm run lint         # the dependency rule in refactor-plan.md §4
 npm run test:ui      # the real page in headless Chromium: keyboard, focus, Keyer
 npm run test:all     # both
 ```

@@ -132,6 +132,16 @@ bookkeeping only; playback and span rules are still walked by hand.
 | Farnsworth reads `off` or `N WPM` | manual |
 | Macro edits persist and reach the macro bar | manual |
 
+## Layers
+
+| Rule | Covered by |
+| --- | --- |
+| `domain` imports only `domain` | `npm run lint`; `test/lint/boundaries.test.mjs` |
+| `platform` imports only `domain` and `platform` | same |
+| `ui` imports `app` and `domain`, never `platform` | same |
+| Nothing imports `ui` (`ui/dom.js` excepted until W2.3) | same |
+| Each screen's controls are bound in its own `ui/screens/*/bind.js`; one key map in `ui/shell/keyboard.js` | manual; keyboard suite |
+
 ## Persistence
 
 | Rule | Covered by |
