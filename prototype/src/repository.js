@@ -12,6 +12,42 @@ export var DB_NAME = 'n7td-logger';
 export var DB_VERSION = 1;
 export var STORES = ['sessions', 'qsos', 'lines', 'settings', 'meta'];
 
+/* The log's own version, carried in the meta record. A log written before the
+ * version existed is version 0. Shape fixes that leave the envelope alone stay
+ * in domain/model.js's normalizeDb; this list is for changes to the stored
+ * records themselves. */
+export var SCHEMA_VERSION = 1;
+
+export var MIGRATIONS = [
+  {
+    from: 0,
+    to: 1,
+    /* v0 is the same records without a version stamp. */
+    up: function (snapshot) { return Object.assign({}, snapshot, { schemaVersion: 1 }); }
+  }
+];
+
+/* Take a raw snapshot forward to SCHEMA_VERSION in memory, purely. Returns the
+ * snapshot, the version it started at and the steps applied, so the caller can
+ * report and re-save. A log from a newer version is left as it is. */
+export function migrate(raw) {
+  var snapshot = Object.assign({}, raw);
+  var fromVersion = Number(snapshot.schemaVersion) || 0;
+  var applied = [];
+  var current = fromVersion;
+  while (current < SCHEMA_VERSION) {
+    var step = null;
+    for (var i = 0; i < MIGRATIONS.length; i++) {
+      if (MIGRATIONS[i].from === current) { step = MIGRATIONS[i]; break; }
+    }
+    if (!step) throw new Error('No migration from schema version ' + current);
+    snapshot = step.up(snapshot);
+    applied.push(step.from + '→' + step.to);
+    current = step.to;
+  }
+  return { snapshot: snapshot, fromVersion: fromVersion, applied: applied };
+}
+
 export function hash(value) { return JSON.stringify(value); }
 
 export function LoggerRepository(options) {
@@ -138,7 +174,8 @@ LoggerRepository.prototype.load = function () {
       });
       lines.forEach(function (line) { delete line._order; });
 
-      var snapshot = {
+      var raw = {
+        schemaVersion: Number(meta.schemaVersion) || 0,
         sessions: sessions,
         qsos: qsos,
         lines: lines,
@@ -148,9 +185,10 @@ LoggerRepository.prototype.load = function () {
         diag: Array.isArray(meta.diag) ? meta.diag : []
       };
 
+      var migrated = migrate(raw);
       var empty = !sessions.length && !qsos.length && !lines.length && !settingsRecord && !metaRecord;
-      self._setIndex(snapshot);
-      resolve(empty ? null : snapshot);
+      self._setIndex(migrated.snapshot);
+      resolve(empty ? null : migrated);
     };
     tx.onerror = function () {
       reject(tx.error || new Error('Could not read the local log'));
@@ -182,6 +220,7 @@ LoggerRepository.prototype._setIndex = function (snapshot) {
 
 export function metaFrom(snapshot) {
   return {
+    schemaVersion: snapshot.schemaVersion || SCHEMA_VERSION,
     activeSessionId: snapshot.activeSessionId || null,
     exports: snapshot.exports && typeof snapshot.exports === 'object' ? snapshot.exports : {},
     diag: Array.isArray(snapshot.diag) ? snapshot.diag : []

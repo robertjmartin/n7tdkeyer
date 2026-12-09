@@ -58,6 +58,8 @@ export function applyTheme() {
   });
 }
 
+/* The pre-IndexedDB log is imported once and then removed. Remove this path
+ * after 2027-06-09, when no browser should still hold one (W6.5). */
 export function readLegacyDb() {
   try {
     var raw = localStorage.getItem(LEGACY_KEY);

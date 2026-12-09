@@ -1,4 +1,5 @@
 import { activeSession } from './app/selectors.js';
+import { clone } from './domain/format.js';
 import { normalizeDb } from './domain/model.js';
 /* N7TD Logger — entry orchestration.
  * Screen navigation and boot. The only module that replaces the working copy,
@@ -72,7 +73,8 @@ export function boot() {
 
   return repo.open()
     .then(function () { return repo.load(); })
-    .then(function (snapshot) {
+    .then(function (loaded) {
+      var snapshot = loaded ? loaded.snapshot : null;
       setPersistenceReady(true);
       var hasLog = !!(snapshot && (
         (snapshot.sessions && snapshot.sessions.length) ||
@@ -83,6 +85,8 @@ export function boot() {
       if (snapshot && (!legacy || hasLog)) {
         setDb(normalizeDb(snapshot));
         clearLegacyDb();
+        /* A migrated log is written back so the store carries the version. */
+        if (loaded.applied.length) return repo.save(clone(db));
       } else if (legacy) {
         setDb(normalizeDb(legacy));
         return repo.save(db).then(clearLegacyDb);

@@ -76,6 +76,28 @@ test('normalizeDb never writes to the log it is given', () => {
   assert.equal('ts' in raw.lines[0], true, 'the source record keeps its old timestamp');
 });
 
+test('a log written before versioning migrates to the current schema', () => {
+  const raw = clone(S.legacyRaw);
+  assert.equal('schemaVersion' in raw, false);
+
+  const out = X.migrate(raw);
+  assert.equal(out.fromVersion, 0);
+  assert.deepEqual(out.applied, ['0→1']);
+  assert.equal(out.snapshot.schemaVersion, X.SCHEMA_VERSION);
+  assert.equal('schemaVersion' in raw, false, 'the snapshot it was given is untouched');
+
+  /* A migrated log is already current, so a second pass does nothing. */
+  const again = X.migrate(out.snapshot);
+  assert.deepEqual(again.applied, []);
+  assert.equal(again.snapshot.schemaVersion, X.SCHEMA_VERSION);
+});
+
+test('a current log needs no migration', () => {
+  const out = X.migrate({ schemaVersion: X.SCHEMA_VERSION, sessions: [], qsos: [], lines: [] });
+  assert.deepEqual(out.applied, []);
+  assert.equal(out.fromVersion, X.SCHEMA_VERSION);
+});
+
 test('a correction chain resolves to the newest record', () => {
   const out = plain(X.resolveLines(clone(S.revisionLines)));
   assert.equal(out.length, 2);
