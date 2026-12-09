@@ -61,7 +61,10 @@ function loadPrototype(files) {
     setTimeout,
     clearTimeout,
     document: documentStub(),
-    localStorage: storageStub()
+    localStorage: storageStub(),
+    /* state.js registers its pagehide flush at load time. */
+    addEventListener() {},
+    removeEventListener() {}
   };
   /* state.js opens `new window.LoggerRepository()` at load time. */
   sandbox.window = sandbox;

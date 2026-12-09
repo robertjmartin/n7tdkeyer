@@ -167,8 +167,18 @@ function clearLegacyDb() {
 
 function save() {
   if (!booted || !persistenceReady) return;
-  repo.save(db).catch(function () { /* reported through repo.onError */ });
+  /* The repository hashes and writes this later, in an async flush, so it must
+   * not be handed the live working copy: a mutation between this call and the
+   * write would change what gets persisted. */
+  repo.save(clone(db)).catch(function () { /* reported through repo.onError */ });
 }
+
+/* Best effort on the way out: an action queues a write, and a reload or a
+ * closed tab must not outrun it. IndexedDB cannot be written synchronously, so
+ * this only asks the repository to drain what is already queued. */
+window.addEventListener('pagehide', function () {
+  if (persistenceReady) repo.flush();
+});
 
 function toast(message) {
   var el = $('#toast');

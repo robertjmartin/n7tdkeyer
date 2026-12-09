@@ -302,6 +302,9 @@
   };
 
   LoggerRepository.prototype.flush = function () {
+    /* A queued snapshot with no write in flight still has to be written: the
+     * caller is usually a page that is going away. */
+    if (!this._running && this._pending) this._running = this._drain();
     return this._running || Promise.resolve();
   };
 
