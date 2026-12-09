@@ -1,14 +1,14 @@
+import { activeSession, findLineById, sessionLines } from './app/selectors.js';
 import { audioRxSpan, lineHasAudio } from './audio.js';
 import { keyerLineInkHtml } from './keyerlink.js';
-import { findLineById } from './linepane.js';
 import { renderBanner, renderQsoBar, resetPill } from './operate.js';
-import { activeSession, db, save, sessionLines, ui } from './state.js';
+import { db, save, ui } from './state.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype transcript.
  * Append a line, render the capped window, follow lateness.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 /* The list is not a live region: a re-render would re-announce the whole
  * window. One hidden status line speaks only the line that just arrived. */

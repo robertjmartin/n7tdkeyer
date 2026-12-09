@@ -5,7 +5,7 @@ import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype diagnostics.
  * The raw monitor and the Keyer hand commands.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export function diag(dir, text) {
   db.diag.push({ ts: nowIso(), dir: dir, text: text });

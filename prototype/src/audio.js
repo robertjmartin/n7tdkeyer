@@ -1,9 +1,10 @@
+import { activeSession, sessionLines } from './app/selectors.js';
 import { dateFromIso, sanitizeFilePart } from './domain/export/index.js';
 import { focusLinePane, renderLinePane, selectLine, selectedLine } from './linepane.js';
 import { renderLog } from './log.js';
 import { renderStation } from './operate.js';
 import { source } from './domain/parse.js';
-import { activeSession, db, sessionLines, toast, ui } from './state.js';
+import { db, toast, ui } from './state.js';
 import { noticeLine, renderTranscript } from './transcript.js';
 import { esc, fmtBytes, fmtDuration, fmtTime, nowIso, pad2, uid } from './domain/format.js';
 import { $, downloadBlob } from './ui/dom.js';
@@ -11,7 +12,7 @@ import { $, downloadBlob } from './ui/dom.js';
 /* N7TD Logger — prototype session audio.
  * Recording in takes, chunk storage, spans, padded playback, QSO clips and
  * audio export. Local only: audio lives in its own database, outside the log.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export var AUDIO_DB = 'n7td-audio';
 export var AUDIO_DB_VERSION = 1;

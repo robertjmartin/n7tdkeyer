@@ -1,16 +1,17 @@
+import { activeSession, exportLabel, sessionById, sessionLines, sessionQsos, sessionTitle } from './app/selectors.js';
 import { go } from './app.js';
 import { audioDownloadTake, audioLeaveSession, audioState } from './audio.js';
 import { buildAdif, buildTranscript } from './domain/export/index.js';
 import { renderLog } from './log.js';
 import { resetPill } from './operate.js';
 import { parseRefs, refType } from './domain/parse.js';
-import { activeSession, db, exportLabel, save, sessionById, sessionLines, sessionQsos, sessionTitle, toast, ui } from './state.js';
+import { db, save, toast, ui } from './state.js';
 import { esc, fmtStarted, nowIso, uid } from './domain/format.js';
 import { $, $$, download } from './ui/dom.js';
 
 /* N7TD Logger — prototype sessions.
  * Start, enter, delete and export sessions.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export function renderSessions() {
   var session = activeSession();

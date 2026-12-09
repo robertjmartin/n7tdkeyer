@@ -61,12 +61,12 @@ export async function loadPrototype() {
   globalThis.removeEventListener = () => {};
 
   const load = (file) => import(pathToFileURL(path.join(SRC_DIR, file)).href);
-  const [format, repository, state, parse, exporter] = await Promise.all([
-    load('domain/format.js'), load('repository.js'), load('state.js'),
-    load('domain/parse.js'), load('domain/export/index.js')
+  const [format, model, repository, state, selectors, parse, exporter] = await Promise.all([
+    load('domain/format.js'), load('domain/model.js'), load('repository.js'), load('state.js'),
+    load('app/selectors.js'), load('domain/parse.js'), load('domain/export/index.js')
   ]);
 
-  const api = Object.assign({}, format, repository, parse, exporter, state);
+  const api = Object.assign({}, format, model, repository, parse, exporter, state, selectors);
   /* `db` is replaced at boot, so the harness reads it live. */
   Object.defineProperty(api, 'db', { get: () => state.db, enumerable: true });
   loaded = api;

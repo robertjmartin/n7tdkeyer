@@ -1,45 +1,17 @@
+import { activeSession, findLineById, lineIndexOf, liveQso, previousQsoFor, sessionLines } from './app/selectors.js';
 import { lineHasAudio } from './audio.js';
 import { sendText } from './composer.js';
 import { keyer, keyerConnected, keyerLineInkHtml, keyerMuteTyping } from './keyerlink.js';
 import { focusInput, renderOperate } from './operate.js';
 import { deriveQso, extractCall } from './domain/parse.js';
-import { activeSession, db, save, sessionLines, toast, ui } from './state.js';
+import { db, save, toast, ui } from './state.js';
 import { correctionRoot, renderTranscript } from './transcript.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype line review.
  * Select a transcript line, show its details in place of the macros and
- * composer, and edit or delete RX lines in place. Classic script; shares
- * globals with the other files. */
-
-export function findLineById(id) {
-  for (var i = 0; i < db.lines.length; i++) {
-    if (db.lines[i].id === id) return db.lines[i];
-  }
-  return null;
-}
-
-export function lineIndexOf(lines, line) {
-  for (var i = 0; i < lines.length; i++) {
-    if (lines[i].id === line.id) return i;
-  }
-  return -1;
-}
-
-export function liveQso(id) {
-  for (var i = 0; i < db.qsos.length; i++) {
-    if (db.qsos[i].id === id && !db.qsos[i].deletedAt) return db.qsos[i];
-  }
-  return null;
-}
-
-/* The logged QSO ending right before this line, if the line follows one. */
-export function previousQsoFor(lines, index) {
-  if (index <= 0) return null;
-  var prev = lines[index - 1];
-  return prev.qsoId ? liveQso(prev.qsoId) : null;
-}
+ * composer, and edit or delete RX lines in place. */
 
 /* Drop placeholders left behind when a new note is closed without typing. */
 export function pruneEmptyNotes(keepId) {

@@ -1,3 +1,5 @@
+import { activeSession } from './app/selectors.js';
+import { normalizeDb } from './domain/model.js';
 /* N7TD Logger — entry orchestration.
  * Screen navigation and boot. The only module that replaces the working copy,
  * and it does so through state.js's setters. */
@@ -9,10 +11,7 @@ import { renderLog } from './log.js';
 import { focusInput, renderOperate } from './operate.js';
 import { renderSessions } from './sessions.js';
 import { buildMacroEditors, renderSettings } from './settings.js';
-import {
-  SCREENS, activeSession, applyTheme, clearLegacyDb, db, normalizeDb, readLegacyDb,
-  repo, setBooted, setDb, setPersistenceReady, setStoragePersisted, toast, ui
-} from './state.js';
+import { SCREENS, applyTheme, clearLegacyDb, db, readLegacyDb, repo, setBooted, setDb, setPersistenceReady, setStoragePersisted, toast, ui } from './state.js';
 import { $, $$ } from './ui/dom.js';
 
 export function go(screen) {

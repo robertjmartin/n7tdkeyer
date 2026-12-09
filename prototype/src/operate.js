@@ -1,31 +1,17 @@
+import { activeSession, openDerived, sessionLines } from './app/selectors.js';
 import { audioChipHtml, renderPlaybackBar } from './audio.js';
 import { keyer, keyerChipState, keyerMuteTyping } from './keyerlink.js';
 import { renderLinePane } from './linepane.js';
 import { deriveQso, source } from './domain/parse.js';
-import { MACRO_LABELS, activeSession, db, sessionLines, ui } from './state.js';
+import { MACRO_LABELS, db, ui } from './state.js';
 import { pinTranscriptToLatest, renderTranscript } from './transcript.js';
 import { esc, fmtTime } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype operate.
  * Banner, station strip, QSO bar and macros.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
-export function openDerived() {
-  var session = activeSession();
-  if (!session || !ui.openQso) return null;
-  var opener = null;
-  for (var i = 0; i < db.lines.length; i++) {
-    if (db.lines[i].id === ui.openQso.openerId) { opener = db.lines[i]; break; }
-  }
-  if (!opener) return null;
-  var lines = sessionLines(session.id);
-  /* The opener may have been corrected since it opened, so find it by id. */
-  var at = -1;
-  lines.forEach(function (line, index) { if (line.id === opener.id) at = index; });
-  if (at < 0) return null;
-  return deriveQso(opener, lines.slice(at + 1), session);
-}
 
 export function renderOperate() {
   var session = activeSession();

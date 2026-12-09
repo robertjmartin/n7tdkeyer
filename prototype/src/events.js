@@ -1,20 +1,21 @@
+import { activeSession, findLineById, liveQso, sessionById } from './app/selectors.js';
 import { go } from './app.js';
 import { audioCorrect, audioMarkRxStart, audioPause, audioPlayLine, audioPlayQso, audioReplaySelected, audioReviewMove, audioReviewToggle, audioSetCursor, audioStart, audioState, audioStop, lineHasAudio, toggleAudio } from './audio.js';
 import { act, commitRx, sendMacro, sendNote, sendTyped, stopSend, toggleKeyer } from './composer.js';
 import { handleDiagCommand, renderDiagnostics } from './diagnostics.js';
 import { keyerMuteTyping, togglePaddleMute } from './keyerlink.js';
-import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, findLineById, insertNoteAfterSelected, liveQso, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from './linepane.js';
+import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, insertNoteAfterSelected, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from './linepane.js';
 import { deleteQso, exportActiveAdif, renderLogTable, saveQsoEdit } from './log.js';
 import { focusInput, resetPill, updatePill } from './operate.js';
 import { armDeleteSession, enterSession, exportSession, renderExportNudge, startSession, updateRefHint } from './sessions.js';
 import { bindSettings } from './settings.js';
-import { activeSession, db, save, sessionById, ui } from './state.js';
+import { db, save, ui } from './state.js';
 import { nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype events.
  * Tabs, keyboard, screens, input and Settings.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export function bindGlobalEvents() {
   $('#tabs').addEventListener('click', function (ev) {

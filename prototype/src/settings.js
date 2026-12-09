@@ -1,14 +1,16 @@
+import { activeSession } from './app/selectors.js';
+import { COLOR_KEYS, DEFAULT_SETTINGS, safeColor } from './domain/model.js';
 import { audioDeleteSessionAudio, audioDeleteTake, audioEndTake, audioRequestPermission, audioState, audioTest, renderAudioSettings } from './audio.js';
 import { stopSend } from './composer.js';
 import { USB_PORT, keyer, keyerConnect, keyerDisconnect, keyerSetting } from './keyerlink.js';
 import { renderMacros } from './operate.js';
-import { COLOR_KEYS, DEFAULT_SETTINGS, activeSession, applyTheme, db, safeColor, save, toast, ui } from './state.js';
+import { applyTheme, db, save, toast, ui } from './state.js';
 import { esc } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype settings.
  * Render the controls and bind changes to state.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export function buildMacroEditors() {
   var wrap = $('#macroEditors');

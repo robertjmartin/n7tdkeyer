@@ -65,6 +65,17 @@ test('the diagnostics buffer is capped at the last 400 entries', () => {
   assert.equal(db.diag[0].n, 100);
 });
 
+test('normalizeDb never writes to the log it is given', () => {
+  const raw = clone(S.legacyRaw);
+  /* Strict mode turns a write to a frozen record into a throw. */
+  Object.freeze(raw.lines[0]);
+  Object.freeze(raw.settings);
+  const out = plain(X.normalizeDb(raw));
+  assert.equal(out.lines.length, 1);
+  assert.equal(out.lines[0].startedAt, S.at(9, 1, 0));
+  assert.equal('ts' in raw.lines[0], true, 'the source record keeps its old timestamp');
+});
+
 test('a correction chain resolves to the newest record', () => {
   const out = plain(X.resolveLines(clone(S.revisionLines)));
   assert.equal(out.length, 2);

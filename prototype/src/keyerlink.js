@@ -1,10 +1,11 @@
+import { activeSession } from './app/selectors.js';
 import { MORSE_CODES, audioTxToken } from './audio.js';
 import { diag, renderDiagnostics } from './diagnostics.js';
 import { selectedLine } from './linepane.js';
 import { focusInput, renderBanner, renderQsoBar, renderStation } from './operate.js';
 import { Decoder, SimulatedAdapter, WebSerialAdapter, encode } from './serial.js';
 import { renderSettings } from './settings.js';
-import { activeSession, db, save, toast, ui } from './state.js';
+import { db, save, toast, ui } from './state.js';
 import { noticeLine, renderTranscript } from './transcript.js';
 import { esc, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';

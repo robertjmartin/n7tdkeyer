@@ -1,14 +1,15 @@
+import { activeSession, exportLabel, sessionQsos, sessionTitle } from './app/selectors.js';
 import { audioFactsText, audioQsoClipMs } from './audio.js';
 import { lintRefs } from './domain/export/index.js';
 import { isValidRef, normalizeReport, parseRefs } from './domain/parse.js';
 import { exportSession } from './sessions.js';
-import { activeSession, db, exportLabel, save, sessionQsos, sessionTitle, toast, ui } from './state.js';
+import { db, save, toast, ui } from './state.js';
 import { esc, fmtDuration, fmtStarted, nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype log.
  * Summary, search, QSO edit/delete and ADIF export.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export function currentLogList() {
   var session = activeSession();

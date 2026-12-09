@@ -1,16 +1,16 @@
+import { activeSession, findLineById, openDerived, sessionLines } from './app/selectors.js';
 import { go } from './app.js';
 import { keyer, keyerChunks, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, keyerStopSend } from './keyerlink.js';
-import { findLineById } from './linepane.js';
-import { focusInput, openDerived, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
+import { focusInput, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
 import { deriveQso, extractCall, resolveMacro, source } from './domain/parse.js';
-import { activeSession, db, save, sessionLines, toast, ui } from './state.js';
+import { db, save, toast, ui } from './state.js';
 import { commitLine, noticeLine, renderTranscript } from './transcript.js';
 import { compactTime, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype composer.
  * Open and log QSOs, notes, macros and the simulated Keyer.
- * Classic script; shares globals with the other files. */
+ * ES module: imports what it uses. */
 
 export function act() {
   var session = activeSession();
