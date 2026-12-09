@@ -6,9 +6,17 @@ import { renderStation } from './operate.js';
 import { source } from './domain/parse.js';
 import { db, toast, ui } from './state.js';
 import { MORSE_CODES } from './domain/keyer-text.js';
-import { audioDeleteTakeRows, audioPut, audioSweepOrphans, audioTakeBlob, audioTakesForSession } from './platform/audio/audio-repository.js';
+import { audioDeleteTakeRows, audioSweepOrphans, audioTakeBlob, audioTakesForSession } from './platform/audio/audio-repository.js';
+import { Devices } from './platform/audio/devices.js';
+import { Player } from './platform/audio/player.js';
+import { Recorder } from './platform/audio/recorder.js';
+import { audioChipHtml, audioFactsText, audioUpdateChip, renderAudioSettings, renderPlaybackBar } from './ui/audio-panel.js';
+
+/* The surfaces live in ui/audio-panel.js; the screens still reach them through
+ * this module, which owns the audio state. */
+export { audioChipHtml, audioFactsText, renderAudioSettings, renderPlaybackBar };
 import { noticeLine, renderTranscript } from './transcript.js';
-import { esc, fmtBytes, fmtDuration, fmtTime, nowIso, pad2, uid } from './domain/format.js';
+import { fmtTime, nowIso } from './domain/format.js';
 import { $, downloadBlob } from './ui/dom.js';
 
 /* N7TD Logger — prototype session audio.
@@ -16,39 +24,43 @@ import { $, downloadBlob } from './ui/dom.js';
  * audio export. Local only: audio lives in its own database, outside the log.
  * ES module: imports what it uses. */
 
-export var AUDIO_INTERVAL_MS = 1000;
-export var AUDIO_BITS_PER_SECOND = 10000;
+/* Recording, playback and the microphone are platform modules now. This
+ * module is where their events become log lines and screens, so the public
+ * state is a plain facade over them: no MediaRecorder, no <audio> element and
+ * no timers leak into it, and it serialises cleanly. */
+
+var recorder = new Recorder({
+  settings: function () { return db.settings; },
+  activeSessionId: function () { return db.activeSessionId; },
+  emit: onRecorder
+});
+var devices = new Devices({
+  settings: function () { return db.settings; },
+  busy: function () { return recorder.busy(); },
+  emit: onDevices
+});
+var player = new Player({
+  takeById: audioTakeById,
+  emit: onPlayer
+});
+
+/* Leaving a recording session and entering the next one overlap while the
+ * old take is stopping; the new take starts as soon as it has. */
+var pendingStart = false;
 
 export var audioState = {
-  status: 'idle',        // idle | starting | recording | stopping | unavailable
-  note: '',
-  takeId: null,
-  startedAt: null,
-  originMs: 0,
-  ctx: null,
-  stream: null,
-  source: null,
-  recorder: null,
-  mimeType: '',
-  firstTimecode: null,
-  seq: 0,
-  pendingChunk: null,
-  lastFrom: 0,
-  lastTo: 0,
-  lastChunkAt: 0,
-  durationMs: 0,
-  endMs: 0,
-  chunkBytes: 0,
-  tick: null,
-  endReason: null,
-  finished: false,
-  permission: 'unknown',
-  devices: [],
+  get status() { return recorder.status; },
+  get note() { return recorder.note; },
+  get takeId() { return recorder.takeId; },
+  get startedAt() { return recorder.startedAt; },
+  get endReason() { return recorder.endReason; },
+  get playing() { return player.playing(); },
+  get permission() { return devices.permission; },
+  get devices() { return devices.devices; },
+  get testBusy() { return devices.testBusy; },
+  get positionMs() { return player.positionMs(); },
   takes: [],
-  bytes: 0,
-  playing: null,
-  testBusy: false,
-  pendingStart: false
+  bytes: 0
 };
 
 
@@ -60,6 +72,84 @@ export var AUDIO_END_TEXT = {
   'app-closed': 'Recording stopped · app closed',
   error: 'Recording stopped · encoder error'
 };
+
+/* ---------------------------------------------------------------- */
+/* Platform events                                                   */
+
+function onRecorder(event) {
+  if (event.type === 'change') { renderAudioSurfaces(); return; }
+  if (event.type === 'tick') { audioUpdateChip(); return; }
+  if (event.type === 'started') { onTakeStarted(event); return; }
+  if (event.type === 'take-updated') { syncTake(event.take); return; }
+  if (event.type === 'finished') { onTakeFinished(event); return; }
+  if (event.type === 'denied') {
+    noticeLine('Recording stopped · permission refused');
+    renderAudioSurfaces();
+  }
+}
+
+function onTakeStarted(event) {
+  var take = event.take;
+  /* A new session starts its own take list; nothing from the last one is
+   * shown against it. */
+  if (audioState.takes.length && audioState.takes[0].sessionId !== take.sessionId) {
+    audioState.takes = [];
+    audioState.bytes = 0;
+  }
+  audioState.takes.push(take);
+  var count = audioState.takes.length;
+  noticeLine(count > 1 ? 'Recording · take ' + count : 'Recording · session audio on');
+  renderAudioSurfaces();
+}
+
+function syncTake(take) {
+  for (var i = 0; i < audioState.takes.length; i++) {
+    if (audioState.takes[i].id === take.id) { audioState.takes[i] = take; break; }
+  }
+}
+
+function onTakeFinished(event) {
+  var leaving = event.endReason === 'session-left';
+  if (event.sessionId && event.sessionId === db.activeSessionId && !leaving) {
+    audioLoadSession(event.sessionId).then(function () {
+      var sentence = AUDIO_END_TEXT[event.endReason] || 'Recording stopped';
+      if (event.endReason === 'manual') sentence += ' · ' + fmtTime(nowIso()).slice(0, 5);
+      noticeLine(sentence);
+      renderAudioSurfaces();
+    });
+  } else {
+    /* The take belongs to a session that is no longer active: the new session
+     * must not inherit its chip, its playback bar or its span lookups. */
+    audioState.takes = [];
+    audioState.bytes = 0;
+    renderAudioSurfaces();
+  }
+
+  if (pendingStart) {
+    pendingStart = false;
+    setTimeout(function () { audioStart(); }, 0);
+  }
+}
+
+function onDevices(event) {
+  if (event.type === 'permission') {
+    if (ui.screen === 'settings') renderAudioSettings();
+    return;
+  }
+  if (event.type === 'permission-denied') { toast('Microphone permission refused.'); return; }
+  if (event.type === 'test-busy') { toast('Pause recording to test the input.'); return; }
+  if (event.type === 'test-started') { toast('Recording 5 s…'); return; }
+  if (event.type === 'test-unavailable') { toast('No microphone on this origin.'); return; }
+  if (event.type === 'test-empty') { toast('Nothing recorded.'); return; }
+  if (event.type === 'test-error') { toast('Microphone unavailable.'); return; }
+  if (event.type === 'test-blob') { player.playBlob(event.blob); }
+}
+
+function onPlayer() {
+  if (ui.screen === 'operate') renderPlaybackBar();
+  else if (ui.screen === 'settings') renderAudioSettings();
+  else if (ui.screen === 'log') renderLog();
+}
 
 /* ---------------------------------------------------------------- */
 /* Storage                                                           */
@@ -128,26 +218,7 @@ export function audioDownloadTake(session, take, index) {
 
 /* The audio clock that feeds the encoder, never the wall clock. */
 export function audioOffsetNow() {
-  if (audioState.status !== 'recording' || !audioState.ctx) return null;
-  return Math.max(0, Math.round(audioState.ctx.currentTime * 1000 - audioState.originMs));
-}
-
-export function audioMicConstraints() {
-  var audio = {
-    echoCancellation: false,
-    noiseSuppression: false,
-    autoGainControl: false,
-    channelCount: 1
-  };
-  if (db.settings.audioInput) audio.deviceId = { exact: db.settings.audioInput };
-  return { audio: audio };
-}
-
-export function audioPickMimeType() {
-  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
-  if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) return 'audio/webm;codecs=opus';
-  if (MediaRecorder.isTypeSupported('audio/webm')) return 'audio/webm';
-  return '';
+  return recorder.offsetNow();
 }
 
 export function audioStart() {
@@ -155,243 +226,21 @@ export function audioStart() {
   if (!session || !db.settings.recordAudio) return Promise.resolve(false);
   /* Leaving a recording session and entering the next one overlap while the
    * old take is stopping; the new take starts as soon as it has. */
-  if (audioState.status === 'stopping') {
-    audioState.pendingStart = true;
+  if (recorder.status === 'stopping') {
+    pendingStart = true;
     return Promise.resolve(false);
   }
-  if (audioState.status === 'recording' || audioState.status === 'starting') {
-    return Promise.resolve(false);
-  }
-  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    audioState.status = 'unavailable';
-    audioState.note = 'No audio';
-    renderAudioSurfaces();
-    return Promise.resolve(false);
-  }
-
-  audioState.status = 'starting';
-  renderAudioSurfaces();
-
-  return navigator.mediaDevices.getUserMedia(audioMicConstraints()).then(function (stream) {
-    if (session.id !== db.activeSessionId) {
-      stream.getTracks().forEach(function (track) { track.stop(); });
-      audioState.status = 'idle';
+  return recorder.start(session.id).then(function (started) {
+    if (started) {
+      devices.permission = 'granted';
       renderAudioSurfaces();
-      return false;
     }
-    var AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) throw new Error('No AudioContext');
-    var ctx = new AudioCtx();
-    var source = ctx.createMediaStreamSource(stream);
-    var dest = ctx.createMediaStreamDestination();
-    dest.channelCount = 1;
-    dest.channelCountMode = 'explicit';
-    source.connect(dest);
-
-    var mime = audioPickMimeType();
-    var options = { audioBitsPerSecond: AUDIO_BITS_PER_SECOND };
-    if (mime) options.mimeType = mime;
-    var recorder = new MediaRecorder(dest.stream, options);
-
-    audioState.status = 'recording';
-    audioState.permission = 'granted';
-    audioState.stream = stream;
-    audioState.ctx = ctx;
-    audioState.source = source;
-    audioState.recorder = recorder;
-    audioState.mimeType = recorder.mimeType || mime || 'audio/webm';
-    audioState.takeId = uid();
-    audioState.startedAt = nowIso();
-    audioState.originMs = ctx.currentTime * 1000;
-    audioState.firstTimecode = null;
-    audioState.seq = 0;
-    audioState.pendingChunk = null;
-    audioState.lastFrom = 0;
-    audioState.lastTo = 0;
-    audioState.lastChunkAt = performance.now();
-    audioState.chunkBytes = 0;
-    audioState.endMs = 0;
-    audioState.endReason = null;
-    audioState.finished = false;
-    audioState.pendingStart = false;
-    /* A new session starts its own take list; nothing from the last one is
-     * shown against it. */
-    if (audioState.takes.length && audioState.takes[0].sessionId !== session.id) {
-      audioState.takes = [];
-      audioState.bytes = 0;
-    }
-
-    var take = {
-      id: audioState.takeId,
-      sessionId: session.id,
-      mimeType: audioState.mimeType,
-      sampleRate: 48000,
-      startedAt: audioState.startedAt,
-      durationMs: 0,
-      endedAt: null,
-      endReason: null,
-      bytes: 0
-    };
-    audioState.takes.push(take);
-    audioPut('takes', take).catch(function () {});
-
-    recorder.ondataavailable = audioChunk;
-    recorder.onerror = function () { audioEndTake('error'); };
-    recorder.onstop = function () { audioFinish(audioState.endReason || 'manual'); };
-
-    /* A stopped input track is the one cause the platform reports cleanly. */
-    stream.getTracks().forEach(function (track) {
-      track.addEventListener('ended', function () { audioEndTake('device-lost'); });
-    });
-    if (typeof stream.oninactive !== 'undefined' || 'oninactive' in stream) {
-      stream.oninactive = function () { audioEndTake('device-lost'); };
-    }
-
-    recorder.start(AUDIO_INTERVAL_MS);
-
-    audioState.tick = setInterval(audioUpdateChip, 500);
-    noticeLine(audioState.takes.filter(function (t) { return t.sessionId === session.id; }).length > 1
-      ? 'Recording · take ' + audioState.takes.filter(function (t) { return t.sessionId === session.id; }).length
-      : 'Recording · session audio on');
-    renderAudioSurfaces();
-    return true;
-  }).catch(function () {
-    audioState.status = 'unavailable';
-    audioState.note = 'No audio';
-    audioState.stream = null;
-    audioState.recorder = null;
-    renderAudioSurfaces();
-    noticeLine('Recording stopped · permission refused');
-    return false;
+    return started;
   });
 }
 
-export function audioChunk(ev) {
-  /* The final chunk arrives while the recorder is stopping: keep it. */
-  if (audioState.status !== 'recording' && audioState.status !== 'stopping') return;
-  if (!ev || !ev.data || !ev.data.size) return;
-  if (audioState.firstTimecode == null) {
-    if (ev.timecode == null) {
-      audioEndTake('error');
-      return;
-    }
-    audioState.firstTimecode = ev.timecode;
-  }
-  var from = Math.max(0, ev.timecode - audioState.firstTimecode);
-
-  if (audioState.pendingChunk) {
-    audioState.pendingChunk.toMs = from;
-    audioState.lastTo = from;
-    audioPut('chunks', audioState.pendingChunk).catch(function () {});
-  }
-
-  audioState.pendingChunk = {
-    key: audioState.takeId + ':' + audioState.seq,
-    takeId: audioState.takeId,
-    seq: audioState.seq,
-    fromMs: from,
-    toMs: null,
-    blob: ev.data
-  };
-  audioState.seq += 1;
-  audioState.lastFrom = from;
-  audioState.lastChunkAt = performance.now();
-  audioState.chunkBytes += ev.data.size;
-
-  var take = audioTakeById(audioState.takeId);
-  if (take) {
-    /* The newest chunk is still open, so its end is the recording's own
-     * position now; the next chunk or the take's end will close it exactly. */
-    var live = audioOffsetNow();
-    take.durationMs = Math.max(from, audioState.lastTo, live == null ? 0 : live);
-    take.bytes = audioState.chunkBytes;
-    audioPut('takes', take).catch(function () {});
-  }
-}
-
 export function audioEndTake(reason) {
-  if (audioState.status !== 'recording') return;
-  var live = audioOffsetNow();
-  audioState.endMs = live == null ? 0 : live;
-  audioState.status = 'stopping';
-  audioState.endReason = reason;
-  var recorder = audioState.recorder;
-  if (!recorder || recorder.state === 'inactive') {
-    audioFinish(reason);
-    return;
-  }
-  try {
-    recorder.stop();
-  } catch (err) {
-    audioFinish(reason);
-  }
-}
-
-export function audioFinish(reason) {
-  if (audioState.finished) return;
-  audioState.finished = true;
-  clearInterval(audioState.tick);
-  audioState.tick = null;
-
-  var takeId = audioState.takeId;
-  var pending = audioState.pendingChunk;
-  var endMs = Math.max(audioState.lastTo, audioState.lastFrom, audioState.endMs);
-  if (pending) {
-    pending.toMs = endMs;
-    audioPut('chunks', pending).catch(function () {});
-  }
-  audioState.pendingChunk = null;
-  audioState.durationMs = endMs;
-
-  if (audioState.stream) {
-    audioState.stream.getTracks().forEach(function (track) {
-      try { track.stop(); } catch (err) { /* ignore */ }
-    });
-  }
-  if (audioState.ctx) {
-    try { audioState.ctx.close(); } catch (err) { /* ignore */ }
-  }
-
-  var take = audioTakeById(takeId);
-  if (take) {
-    take.durationMs = endMs;
-    take.bytes = audioState.chunkBytes;
-    take.endReason = reason;
-    take.endedAt = reason === 'app-closed'
-      ? new Date(Date.parse(take.startedAt) + endMs).toISOString()
-      : nowIso();
-    audioPut('takes', take).catch(function () {});
-  }
-
-  var sessionId = take ? take.sessionId : db.activeSessionId;
-  audioState.status = 'idle';
-  audioState.takeId = null;
-  audioState.recorder = null;
-  audioState.ctx = null;
-  audioState.source = null;
-  audioState.stream = null;
-  audioState.pendingChunk = null;
-
-  var leaving = reason === 'session-left';
-  if (sessionId && sessionId === db.activeSessionId && !leaving) {
-    audioLoadSession(sessionId).then(function () {
-      var sentence = AUDIO_END_TEXT[reason] || 'Recording stopped';
-      if (reason === 'manual') sentence += ' · ' + fmtTime(nowIso()).slice(0, 5);
-      noticeLine(sentence);
-      renderAudioSurfaces();
-    });
-  } else {
-    /* The take belongs to a session that is no longer active: the new session
-     * must not inherit its chip, its playback bar or its span lookups. */
-    audioState.takes = [];
-    audioState.bytes = 0;
-    renderAudioSurfaces();
-  }
-
-  if (audioState.pendingStart) {
-    audioState.pendingStart = false;
-    setTimeout(function () { audioStart(); }, 0);
-  }
+  recorder.end(reason);
 }
 
 export function audioPause() {
@@ -547,91 +396,16 @@ export function audioPlayParts(parts, label, mode) {
     return false;
   }
   audioStop();
-  var player = {
-    parts: parts,
-    index: 0,
-    label: label || 'Line',
-    mode: mode || 'line',
-    el: null,
-    url: null,
-    part: null,
-    stopped: false
-  };
-  audioState.playing = player;
-  audioPlayNextPart(player);
+  if (!player.play(parts, label, mode)) return false;
   renderAudioSurfaces();
   return true;
 }
 
-export function audioPlayNextPart(player) {
-  if (audioState.playing !== player || player.stopped) return;
-  if (player.index >= player.parts.length) {
-    audioStop();
-    return;
-  }
-  var part = player.parts[player.index];
-  player.index += 1;
-  player.part = part;
-
-  var partTake = audioTakeById(part.take);
-  audioTakeBlob(part.take, partTake ? partTake.mimeType : '').then(function (blob) {
-    if (!blob || audioState.playing !== player || player.stopped) {
-      audioPlayNextPart(player);
-      return;
-    }
-    if (player.url) URL.revokeObjectURL(player.url);
-    player.url = URL.createObjectURL(blob);
-    var el = new Audio(player.url);
-    player.el = el;
-
-    var started = false;
-    function begin() {
-      if (started) return;
-      started = true;
-      try { el.currentTime = Math.max(0, part.from) / 1000; } catch (err) { /* ignore */ }
-      var played = el.play();
-      if (played && played.catch) played.catch(function () { /* autoplay refusal is quiet */ });
-      renderPlaybackBar();
-    }
-
-    el.addEventListener('loadedmetadata', begin);
-    el.addEventListener('timeupdate', function () {
-      if (audioState.playing !== player) return;
-      if (el.currentTime * 1000 >= part.to) {
-        el.pause();
-        if (player.url) URL.revokeObjectURL(player.url);
-        player.url = null;
-        audioPlayNextPart(player);
-        return;
-      }
-      renderPlaybackBar();
-    });
-    el.addEventListener('ended', function () {
-      if (audioState.playing !== player) return;
-      audioPlayNextPart(player);
-    });
-    el.addEventListener('error', function () {
-      if (audioState.playing !== player) return;
-      audioPlayNextPart(player);
-    });
-    setTimeout(begin, 60);
-    renderPlaybackBar();
-  });
-}
-
 export function audioStop() {
-  var player = audioState.playing;
-  audioState.playing = null;
-  if (!player) {
-    renderPlaybackBar();
-    return;
-  }
-  player.stopped = true;
-  if (player.el) {
-    try { player.el.pause(); } catch (err) { /* ignore */ }
-  }
-  if (player.url) URL.revokeObjectURL(player.url);
-  renderAudioSurfaces();
+  var wasPlaying = !!player.playing();
+  player.stop();
+  if (!wasPlaying) renderPlaybackBar();
+  else renderAudioSurfaces();
 }
 
 export function audioPlayLine(line) {
@@ -719,75 +493,6 @@ export function audioReplaySelected() {
   audioPlayLine(line);
 }
 
-/* ---------------------------------------------------------------- */
-/* Rendering                                                         */
-
-export function audioFactsText() {
-  var total = 0;
-  var bytes = 0;
-  audioState.takes.forEach(function (take) {
-    total += Number(take.durationMs) || 0;
-    bytes += Number(take.bytes) || 0;
-  });
-  if (!audioState.takes.length) return 'No audio for this session';
-  return 'Audio ' + fmtDuration(total) + ' · ' + fmtBytes(bytes);
-}
-
-export function audioElapsedText() {
-  if (!audioState.startedAt) return '00:00';
-  var ms = Math.max(0, Date.now() - Date.parse(audioState.startedAt));
-  var total = Math.floor(ms / 1000);
-  return pad2(Math.floor(total / 60)) + ':' + pad2(total % 60);
-}
-
-export function audioChipText() {
-  if (audioState.status === 'recording') return 'REC ' + audioElapsedText();
-  if (audioState.status === 'unavailable') return 'No audio';
-  if (audioState.takes.length) return 'Paused';
-  return 'No audio';
-}
-
-export function audioChipSubText() {
-  if (audioState.status === 'recording') return 'Pause';
-  if (audioState.status === 'unavailable') return 'Mic off';
-  if (audioState.takes.length) return 'Resume';
-  return '';
-}
-
-export function audioChipState() {
-  if (audioState.status === 'recording') return 'rec';
-  if (audioState.status === 'unavailable') return 'off';
-  return audioState.takes.length ? 'paused' : 'off';
-}
-
-export function audioChipHtml() {
-  var state = audioChipState();
-  var title = audioState.status === 'recording'
-    ? 'Session audio is recording — click to pause'
-    : audioState.takes.length
-      ? 'Recording paused — click to resume'
-      : 'No audio for this session';
-  return '<button type="button" class="chip" data-action="audio" data-state="' + state + '" title="' + esc(title) + '">' +
-    '<span class="dot"></span><span class="ks-value">' + esc(audioChipText()) + '</span>' +
-    '<span class="ks-sub">' + esc(audioChipSubText()) + '</span>' +
-  '</button>';
-}
-
-export function audioUpdateChip() {
-  var chip = document.querySelector('#stationStrip [data-action="audio"]');
-  if (!chip) return;
-  chip.dataset.state = audioChipState();
-  chip.title = audioState.status === 'recording'
-    ? 'Session audio is recording — click to pause'
-    : audioState.takes.length
-      ? 'Recording paused — click to resume'
-      : 'No audio for this session';
-  var value = chip.querySelector('.ks-value');
-  var sub = chip.querySelector('.ks-sub');
-  if (value) value.textContent = audioChipText();
-  if (sub) sub.textContent = audioChipSubText();
-}
-
 export function toggleAudio() {
   if (audioState.status === 'recording') {
     audioPause();
@@ -799,135 +504,6 @@ export function toggleAudio() {
   }
   if (!activeSession()) return;
   audioStart();
-}
-
-export function audioEndLabel(reason) {
-  var labels = {
-    manual: 'paused',
-    'session-left': 'left session',
-    'device-lost': 'input lost',
-    interrupted: 'phone slept',
-    'app-closed': 'app closed',
-    error: 'encoder error'
-  };
-  return labels[reason] || (reason ? reason : 'recording');
-}
-
-export function renderAudioSettings() {
-  var record = $('#sRecordAudio');
-  if (record) record.checked = db.settings.recordAudio !== false;
-
-  var select = $('#sAudioInput');
-  var permit = $('#btnMicPermit');
-  if (select) {
-    var options = '<option value="">Default input</option>';
-    audioState.devices.forEach(function (device, index) {
-      if (!device.deviceId) return;
-      options += '<option value="' + esc(device.deviceId) + '">' +
-        esc(device.label || 'Input ' + (index + 1)) + '</option>';
-    });
-    select.innerHTML = options;
-    select.value = db.settings.audioInput || '';
-    select.disabled = audioState.permission !== 'granted' && !audioState.devices.some(function (d) { return d.label; });
-  }
-  if (permit) permit.hidden = audioState.permission !== 'unknown';
-
-  var pad = $('#sPad');
-  if (pad) {
-    pad.value = db.settings.linePadding;
-    var out = $('#sPadVal');
-    if (out) out.textContent = Number(db.settings.linePadding).toFixed(1) + ' s';
-  }
-
-  var facts = $('#audioFacts');
-  if (facts) facts.textContent = audioFactsText();
-
-  var badge = $('#audioBadge');
-  if (badge) {
-    badge.textContent = audioState.status === 'recording'
-      ? 'recording'
-      : audioState.takes.length ? 'paused' : 'off';
-  }
-
-  var remove = $('#btnAudioDeleteAll');
-  if (remove) {
-    var session = activeSession();
-    var armed = !!(ui.deleteArm && session && ui.deleteArm.id === 'audio:' + session.id);
-    remove.textContent = armed ? 'Confirm delete audio' : "Delete this session's audio";
-    remove.classList.toggle('danger', armed);
-  }
-
-  renderTakeList();
-}
-
-export function renderTakeList() {
-  var wrap = $('#takeList');
-  if (!wrap) return;
-  var session = activeSession();
-  if (!session || !audioState.takes.length) {
-    wrap.innerHTML = '';
-    return;
-  }
-  wrap.innerHTML = audioState.takes.slice().reverse().map(function (take) {
-    var index = audioState.takes.indexOf(take) + 1;
-    return '<div class="take-row">' +
-      '<span class="take-name mono">Take ' + index + '</span>' +
-      '<span class="small muted">' + esc(fmtTime(take.startedAt)) + ' · ' +
-        esc(fmtDuration(take.durationMs)) + ' · ' + esc(fmtBytes(take.bytes || 0)) + '</span>' +
-      '<span class="small">' + esc(audioEndLabel(take.endReason)) + '</span>' +
-      '<button type="button" class="btn small-btn ghost" data-action="delete-take" data-id="' +
-        esc(take.id) + '">Delete</button>' +
-    '</div>';
-  }).join('');
-}
-
-export function renderPlaybackBar() {
-  var bar = $('#playbackBar');
-  if (!bar) return;
-  var session = activeSession();
-  var hasTakes = audioState.takes.length > 0;
-  if (!session || (!hasTakes && audioState.status !== 'recording')) {
-    bar.hidden = true;
-    bar.innerHTML = '';
-    return;
-  }
-  bar.hidden = false;
-
-  var player = audioState.playing;
-  var recording = audioState.status === 'recording';
-  var position = '0:00';
-  var total = '0:00';
-  if (player && player.part) {
-    total = fmtDuration(player.part.to);
-    position = player.el
-      ? fmtDuration(Math.max(0, player.el.currentTime * 1000))
-      : fmtDuration(player.part.from);
-  } else {
-    var last = audioState.takes[audioState.takes.length - 1];
-    total = fmtDuration(last ? last.durationMs : 0);
-  }
-
-  var takeLabel = '';
-  if (player && player.part) {
-    var index = -1;
-    audioState.takes.forEach(function (take, at) { if (take.id === player.part.take) index = at; });
-    if (index >= 0) takeLabel = 'Take ' + (index + 1) + ' of ' + audioState.takes.length;
-  } else if (audioState.takes.length) {
-    takeLabel = 'Take ' + audioState.takes.length + ' of ' + audioState.takes.length;
-  }
-
-  bar.innerHTML =
-    '<button type="button" class="btn small-btn" data-audio="play"' + (recording ? ' disabled' : '') + '>' +
-      (player ? 'Pause' : 'Play') + '</button>' +
-    '<button type="button" class="btn small-btn" data-audio="record">' +
-      (recording ? 'Pause recording' : 'Resume') + '</button>' +
-    '<span class="pb-pos mono">' + esc(position) + ' / ' + esc(total) + '</span>' +
-    (takeLabel ? '<span class="pb-take small muted">' + esc(takeLabel) + '</span>' : '') +
-    (player ? '<span class="pb-mode small">' + esc(player.label) + '</span>' : '') +
-    '<span class="grow"></span>' +
-    '<span class="small muted pb-hint">' + (recording ? 'Pause recording to listen back' : 'Ctrl+↑ ↓ · Ctrl+Space') + '</span>' +
-    '<button type="button" class="btn small-btn ghost" data-audio="prev" title="Ctrl+↑">Prev</button>' +
-    '<button type="button" class="btn small-btn ghost" data-audio="next" title="Ctrl+↓">Next</button>';
 }
 
 export function renderAudioSurfaces() {
@@ -943,81 +519,15 @@ export function renderAudioSurfaces() {
 /* Inputs, test and deletion                                         */
 
 export function audioRefreshDevices() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
-    audioState.permission = 'denied';
-    return Promise.resolve([]);
-  }
-  return navigator.mediaDevices.enumerateDevices().then(function (list) {
-    audioState.devices = list.filter(function (device) { return device.kind === 'audioinput'; });
-    if (audioState.devices.some(function (device) { return !!device.label; })) {
-      audioState.permission = 'granted';
-    }
-    return audioState.devices;
-  }).catch(function () {
-    audioState.devices = [];
-    return [];
-  });
+  return devices.refresh();
 }
 
 export function audioRequestPermission() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    audioState.permission = 'denied';
-    renderAudioSettings();
-    return;
-  }
-  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-    stream.getTracks().forEach(function (track) { track.stop(); });
-    audioState.permission = 'granted';
-    return audioRefreshDevices().then(function () { renderAudioSettings(); });
-  }).catch(function () {
-    audioState.permission = 'denied';
-    renderAudioSettings();
-    toast('Microphone permission refused.');
-  });
+  devices.request();
 }
 
 export function audioTest() {
-  if (audioBusy()) {
-    toast('Pause recording to test the input.');
-    return;
-  }
-  if (audioState.testBusy) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-    toast('No microphone on this origin.');
-    return;
-  }
-  audioState.testBusy = true;
-  toast('Recording 5 s…');
-  navigator.mediaDevices.getUserMedia(audioMicConstraints()).then(function (stream) {
-    var recorder = new MediaRecorder(stream, audioPickMimeType() ? { mimeType: audioPickMimeType() } : {});
-    var chunks = [];
-    recorder.ondataavailable = function (ev) {
-      if (ev.data && ev.data.size) chunks.push(ev.data);
-    };
-    recorder.onstop = function () {
-      stream.getTracks().forEach(function (track) { track.stop(); });
-      audioState.testBusy = false;
-      if (!chunks.length) {
-        toast('Nothing recorded.');
-        return;
-      }
-      var blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-      var url = URL.createObjectURL(blob);
-      var el = new Audio(url);
-      el.addEventListener('ended', function () { URL.revokeObjectURL(url); });
-      var played = el.play();
-      if (played && played.catch) {
-        played.catch(function () { URL.revokeObjectURL(url); });
-      }
-    };
-    recorder.start();
-    setTimeout(function () {
-      if (recorder.state !== 'inactive') recorder.stop();
-    }, 5000);
-  }).catch(function () {
-    audioState.testBusy = false;
-    toast('Microphone unavailable.');
-  });
+  devices.test();
 }
 
 export function audioDeleteTake(id) {

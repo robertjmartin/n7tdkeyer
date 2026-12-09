@@ -34,7 +34,12 @@ src/
   ui/components/tx-ink.js     the transcript's TX ink
   parse.js         calls, refs, reports, grid, derivation
   export.js        ADIF, transcript sidecar, ref lint
-  audio.js         recording, playback, take storage
+  audio.js         audio state: recording and playback wired to the log
+  platform/audio/audio-repository.js  takes and chunks in their own database
+  platform/audio/recorder.js  getUserMedia, MediaRecorder, chunks, takes
+  platform/audio/player.js    span playback with a private <audio> element
+  platform/audio/devices.js   inputs, permission, the five-second test
+  ui/audio-panel.js           chip, Settings section, take list, playback bar
   operate/transcript/linepane/composer/sessions/log/settings/diagnostics
                    the screens and their components
   events.js        global event binding

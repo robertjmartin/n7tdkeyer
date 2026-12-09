@@ -100,6 +100,7 @@ bookkeeping only; playback and span rules are still walked by hand.
 | Recording never starts itself; the cell reads `No audio` until asked | `audio.spec.js` |
 | A take is the recording between pauses, with its own id and zero | `audio.spec.js` |
 | A take is stored in the audio database with its chunks, never in the log | `audio.spec.js` |
+| The public audio state is plain data: no MediaRecorder, stream, <audio> element or timer | `audio.spec.js › plain data` |
 | Leaving a session ends the take and the next session starts with no audio | `audio.spec.js` |
 | `Record session audio` off means the chip asks for nothing | `audio.spec.js` |
 | Every start, stop and unexpected end writes a notice line | manual |

@@ -161,6 +161,27 @@ test('recording off in Settings records nothing', async ({ page }) => {
   expect(takes).toEqual([]);
 });
 
+test('the public audio state is plain data, not the recorder', async ({ page }) => {
+  await startRecording(page);
+  await expect.poll(async () => (await audioRows(page)).chunks.length, { timeout: 20000 })
+    .toBeGreaterThan(0);
+
+  const state = await page.evaluate(() => JSON.parse(JSON.stringify(window.__logger.audioState)));
+  expect(state.status).toBe('recording');
+  expect(state.playing).toBeNull();
+  expect(state.takes).toHaveLength(1);
+
+  /* The stream, the MediaRecorder and the timers are the platform's. */
+  expect(state).not.toHaveProperty('ctx');
+  expect(state).not.toHaveProperty('stream');
+  expect(state).not.toHaveProperty('recorder');
+  expect(state).not.toHaveProperty('tick');
+  expect(JSON.stringify(state)).not.toMatch(/MediaRecorder|AudioContext|currentTime/);
+
+  await page.locator(CHIP).click();
+  await expect(page.locator(CHIP)).toHaveAttribute('data-state', 'paused');
+});
+
 test('leaving a session ends the take instead of leaking it', async ({ page }) => {
   await startRecording(page);
   await expect.poll(async () => (await audioRows(page)).chunks.length, { timeout: 20000 })
