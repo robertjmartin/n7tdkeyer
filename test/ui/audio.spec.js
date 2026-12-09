@@ -161,6 +161,31 @@ test('recording off in Settings records nothing', async ({ page }) => {
   expect(takes).toEqual([]);
 });
 
+test('a finished take plays back from its stored chunks', async ({ page }) => {
+  await startRecording(page);
+
+  /* A line heard while recording carries the span the player plays. */
+  await page.locator('#input').fill('TEST DE N7TD');
+  await page.locator('#input').press('Enter');
+  await expect(page.locator('#transcript .line.dir-rx.has-audio')).toHaveCount(1);
+
+  await expect.poll(async () => (await audioRows(page)).chunks.length, { timeout: 20000 })
+    .toBeGreaterThan(0);
+  /* Let the take grow past one chunk so the clip has something to play. */
+  await page.waitForTimeout(1500);
+
+  await page.locator(CHIP).click();
+  await expect(page.locator(CHIP)).toHaveAttribute('data-state', 'paused');
+  await expect(page.locator('#playbackBar')).toBeVisible();
+  await expect(page.locator('#playbackBar')).toContainText('Take 1 of 1');
+
+  const play = page.locator('#playbackBar [data-audio="play"]');
+  await expect(play).toHaveText('Play');
+  await play.click();
+  await expect(play).toHaveText('Pause');
+  await expect(play).toHaveText('Play', { timeout: 15000 });
+});
+
 test('the public audio state is plain data, not the recorder', async ({ page }) => {
   await startRecording(page);
   await expect.poll(async () => (await audioRows(page)).chunks.length, { timeout: 20000 })

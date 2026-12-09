@@ -107,6 +107,7 @@ bookkeeping only; playback and span rules are still walked by hand.
 | RX and TX lines carry an `audio` span; `NT` and notices do not | manual |
 | A QSO carries one span per take it crossed | manual |
 | Playback needs the recorder paused; `Ctrl`+`↑`/`↓`, `Ctrl`+`Space`, `Esc` | manual |
+| A finished take's session clip plays from its stored chunks and ends back at Play | `audio.spec.js › plays back` |
 | `Line padding` widens spans at playback only, never the stored offset | manual |
 
 ## Log and export
