@@ -150,7 +150,6 @@ function renderMacros() {
 function updateComposer() {
   var input = $('#input');
   if (!input) return;
-  input.placeholder = ui.openQso ? 'Type what you hear…' : 'Type call + your report (559)…';
   resetPill();
 }
 

@@ -194,8 +194,10 @@ limit is split at a space, and each split is its own id, its own `seq` and its
 own line.
 
 Paddle characters arrive as `TXKEY` with no `SEND` behind them and are
-collected into their own line; a 400 ms to 2 s pause between characters is the
-only evidence of a word gap, and a longer one ends the line.
+collected into their own line. Each one is reported when it has finished
+keying, so the app takes the character's own keying time and the previous
+letter gap off the interval between frames: 400 ms or more of actual pause is
+the only evidence of a word gap, and a 5 s one ends the line.
 
 Typing mutes the paddle. While the composer holds text (or a transcript line
 has an unsaved edit) the app sends `MUTE_ON`: the firmware keeps reading the dit
