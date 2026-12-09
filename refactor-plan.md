@@ -604,9 +604,9 @@ and document "serve over HTTP" (README already does).
 typed confirmation, microphone permission copy.
 *Accept:* CSP report has no violations; persist status visible in Diagnostics.
 
-**W6.4** Fixtures at 10 sessions × 500 QSOs × 5,000 lines. Targets: boot to interactive
-< 300 ms on a mid-range phone, commit-to-visible < 50 ms, review-step < 16 ms, export of
-500 QSOs < 1 s. Add the measurement to CI (trend, not a hard gate at first).
+**W6.4** Fixtures at 10 sessions × 500 QSOs × 5,000 lines. Targets on desktop Chrome
+(the only target): boot to interactive < 300 ms, commit-to-visible < 50 ms, review-step
+< 16 ms, export of 500 QSOs < 1 s. Add the measurement to CI (trend, not a hard gate at first).
 *Accept:* numbers recorded; regressions flagged in CI.
 
 **W6.5** `APP_VERSION` surfaced in Diagnostics (the Keyer has `version.h`; the app has
@@ -615,11 +615,12 @@ part of the release checklist, and removal of the `localStorage` legacy path plu
 `mockup/` once the build ships.
 *Accept:* release checklist references the docs; no dead migration code remains.
 
-**W6.6** Two tabs today can both write. Either elect a leader via `BroadcastChannel` and
-make the follower read-only, or document single-tab as a supported constraint with a
-detection warning. Decide the sync question from `sync.md`/`googlesync.md` separately —
-it is a product decision, not a refactor.
-*Accept:* documented behaviour; a second tab cannot silently lose a write.
+**W6.6** Two tabs today can both write, and single tab is the accepted constraint
+(§10.3). Take a lock at boot (`navigator.locks`, falling back to `BroadcastChannel`); a
+second tab does not open the database, shows that the log is already open and offers to
+focus the tab that holds it. Decide the sync question from `sync.md`/`googlesync.md`
+separately — it is a product decision, not a refactor.
+*Accept:* documented behaviour; a second tab cannot write, and it says why.
 
 ---
 
@@ -669,14 +670,57 @@ Recommended first three items, in order: **W0.1 → W0.3 → W0.4**. They are wh
 - TypeScript conversion. JSDoc + `checkJs` gives the safety without a syntax shift; a
   later, optional step.
 
-## 10. Open questions
+## 10. Open questions, answered
 
-1. **Target platforms** for measurement and packaging: desktop Chromium only, Android
-   WebView, or both? It changes W6.2/W6.4 numbers.
-2. **Is a second locale actually planned?** If yes, which one, and does the CW traffic
-   ever need translated *labels* (e.g. German WPM/Hz abbreviations)? The extraction is
-   the same either way; only the catalog shape and plural rules change.
-3. **Single-tab assumption** acceptable for v1? It decides W6.6 and simplifies W2.6.
-4. **Import** (sidecar → app) — in scope for the next release? If so, W2.6 should land
-   before it, because import needs the same change records as undo.
-5. **Ownership**: who reviews layer/lint violations? A rule nobody enforces is a comment.
+Settled 2026-12-09; the items that depended on them are written to match.
+
+1. **Target platforms** — **desktop Chrome only.** No Android WebView, no Safari or
+   Firefox support claim. Every packaging and measurement number (W6.2, W6.4) is taken
+   on desktop Chromium, and "300 ms on a mid-range phone" is not a target.
+2. **Second locale** — **not planned.** Phase 3 stays exactly as written, because its
+   value is not translation: it is keeping display strings out of the markup, out of the
+   log and out of the domain. The catalog ships as one file, `i18n/en.js`; `t()` keeps its
+   interpolation and plural shape, and `Intl.PluralRules` only has to handle English for
+   now. A second locale is then a new catalog file, not a refactor.
+3. **Single tab** — **one tab, and a second one is blocked.** There is no leader
+   election: the app takes a lock at boot, and a second tab refuses to run, saying the log
+   is already open (with a button to focus it). W6.6 becomes that detection plus the
+   documented constraint, and W2.6 does not need merge semantics for two writers.
+4. **Import (sidecar → app)** — **deferred.** Not a priority for the initial release and
+   not in this plan; see below for what it would take.
+5. **Ownership** — the lint rule (W1.7) plus the checklist are the reviewers, and an
+   agent reviews every lint/layer violation: a violation is a failing check, it gets fixed
+   in the change that introduced it, and a phase cannot close over one.
+
+### 4a. What "sidecar" and "import" mean here
+
+**Sidecar** is the `n7td-<date>-<ref>.transcript.json` file written next to each ADIF
+file on export (`prototype/src/domain/export/transcript.js`). ADIF is the logbook's
+sharing format: it carries the contact data and nothing else — no transcript, no
+corrections, no notices, no audio spans. The sidecar is the app's own snapshot in a
+file: `{ schemaVersion: 1, exportedAt, session, qsos, lines }`, written by
+`buildTranscript` from the session, its live QSOs (deleted ones dropped) and
+`sessionLines()`. That last one matters for import: the lines are *resolved* — a
+corrected line appears as its newest text, not as a chain — but they do keep their ids,
+timestamps, `NT` notices and `audio` spans. It is the only artefact that can reproduce a
+session as the operator saw it.
+
+**Import** is the reverse direction: pick a sidecar and bring it back in. Uses are
+recovery (site data cleared, profile lost), moving a log between machines, or opening
+someone else's transcript for review. Today nothing ever reads a sidecar back.
+
+Why it is not in this plan: import has to merge, not just restore. A session with the
+same id may already be in the log, so import needs the same append-only change records
+as undo (W2.6) to avoid duplicating ids or rewriting history. Note also what the sidecar
+cannot give back: since it stores resolved lines, importing it cannot recreate a
+correction chain — the imported session starts with its lines as plain records, and any
+later edit is a new chain. That is a product decision, not a format bug. Until W2.6
+lands, an import feature would invent a second write path; the format itself needs no
+change — the reader, the id policy and the merge are the work.
+
+Deferred as of 2026-12-09. When it is picked up, these are the questions to settle first:
+(a) restore-into-empty-log only, or merge into an existing log; (b) whether imported
+lines stay one flat session or keep anything of their original chain; and (c) audio —
+the sidecar names takes and spans, but the chunks are in the separate audio database and
+are not exported as files, so an imported span has nothing to play unless that is
+decided too. The sidecar format itself needs no change to support any of the answers.
