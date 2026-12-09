@@ -5,6 +5,7 @@ import { keyerMuteTyping } from '../../../app/keyer-link.js';
 import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, insertNoteAfterSelected, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from '../../../linepane.js';
 import { focusInput, resetPill, updatePill } from '../../../operate.js';
 import { nowIso } from '../../../domain/format.js';
+import { clearRxStarted, setFollow, setPaneStarted, setRxStarted } from '../../../app/actions/ui.js';
 import { ui } from '../../../state.js';
 import { $ } from '../../dom.js';
 
@@ -27,12 +28,11 @@ export function bindOperate() {
      * audio clock as well as the wall clock. */
     if (input.value.trim()) {
       if (!ui.rxStartedAt) {
-        ui.rxStartedAt = nowIso();
+        setRxStarted(nowIso());
         audioMarkRxStart();
       }
     } else {
-      ui.rxStartedAt = null;
-      ui.rxAudioFrom = null;
+      clearRxStarted();
     }
     keyerMuteTyping();
   });
@@ -60,8 +60,7 @@ export function bindOperate() {
         if (audioState.playing) audioStop();
         else $('#input').value = '';
       }
-      ui.rxStartedAt = null;
-      ui.rxAudioFrom = null;
+      clearRxStarted();
       resetPill();
       keyerMuteTyping();
       return;
@@ -180,7 +179,7 @@ export function bindOperate() {
     var paneLine = selectedLine();
     if (paneLine && !paneLine.startedAt && input.value.trim() &&
         !(ui.paneStarted && ui.paneStarted.id === paneLine.id)) {
-      ui.paneStarted = { id: paneLine.id, at: nowIso() };
+      setPaneStarted({ id: paneLine.id, at: nowIso() });
     }
     keyerMuteTyping();
   });
@@ -225,12 +224,12 @@ export function bindOperate() {
   $('#transcript').addEventListener('scroll', function () {
     var list = $('#transcript');
     var nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 28;
-    ui.follow = nearBottom;
+    setFollow(nearBottom);
     $('#jumpLatest').hidden = nearBottom;
   });
 
   $('#jumpLatest').addEventListener('click', function () {
-    ui.follow = true;
+    setFollow(true);
     var list = $('#transcript');
     list.scrollTop = list.scrollHeight;
     $('#jumpLatest').hidden = true;

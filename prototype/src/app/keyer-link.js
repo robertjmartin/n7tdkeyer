@@ -5,6 +5,9 @@ import { selectedLine } from '../linepane.js';
 import { focusInput, renderBanner, renderQsoBar, renderStation } from '../operate.js';
 import { SimulatedAdapter, WebSerialAdapter } from '../serial.js';
 import { renderSettings } from '../settings.js';
+import { addLine, clearLineFields, removeLine, updateLine, updateSettings } from './actions/log.js';
+import { setSending } from './actions/ui.js';
+import { registerSlice } from './store.js';
 import { db, save, toast, ui } from '../state.js';
 import { noticeLine, renderTranscript } from '../transcript.js';
 import { KeyerClient } from '../platform/keyer/client.js';
@@ -29,6 +32,8 @@ export var keyer = new KeyerClient({
   canPaddle: function () { return !!activeSession(); },
   emit: handleEvent
 });
+
+registerSlice('keyer', keyer);
 
 export function keyerConnected() { return keyer.state === 'ready'; }
 
@@ -144,20 +149,19 @@ function onError(event) {
 function applySpeed(wpm) {
   if (!(wpm >= 1 && wpm <= 255)) return;
   if (db.settings.wpm === wpm) return;
-  db.settings.wpm = wpm;
+  updateSettings({ wpm: wpm });
   save();
   if (ui.screen === 'settings') renderSettings();
   keyerRender();
 }
 
 function syncSending() {
-  ui.sending = keyer.sends.length ? { lineId: keyer.sends[0].lineId } : null;
+  setSending(keyer.sends.length ? { lineId: keyer.sends[0].lineId } : null);
 }
 
 function onSendsStarted(event) {
   event.sends.forEach(function (item) {
-    var line = findLineById(item.lineId);
-    if (line) line.ink = item.ink;
+    if (findLineById(item.lineId)) updateLine(item.lineId, { ink: item.ink });
   });
   syncSending();
   save();
@@ -168,10 +172,9 @@ function onSendsStarted(event) {
 function onSendProgress(event) {
   var line = findLineById(event.lineId);
   if (!line) return;
-  line.ink = event.ink;
-  line.text = event.text;
-  if (!line.startedAt) line.startedAt = nowIso();
-  line.endedAt = nowIso();
+  var fields = { ink: event.ink, text: event.text, endedAt: nowIso() };
+  if (!line.startedAt) fields.startedAt = fields.endedAt;
+  updateLine(line.id, fields);
   /* The confirmation is the end of this token: the line's audio window runs
    * from the first element keyed to the last one confirmed. */
   audioTxToken(line, event.token);
@@ -181,17 +184,21 @@ function onSendProgress(event) {
 function onSendDone(event) {
   var line = findLineById(event.lineId);
   if (line) {
+    var endedAt = nowIso();
     if (event.kind === 'sent') {
-      line.text = String(line.queued || '');
-      delete line.ink;
-      delete line.aborted;
+      updateLine(line.id, {
+        text: String(line.queued || ''),
+        startedAt: line.startedAt || endedAt,
+        endedAt: endedAt
+      });
+      clearLineFields(line.id, ['ink', 'aborted']);
     } else {
-      line.text = event.text;
+      var fields = { text: event.text, endedAt: endedAt };
       /* A stopped send leaves the rest of its text unsent for good. */
-      if (line.text.length < event.length) line.aborted = true;
+      if (event.text.length < event.length) fields.aborted = true;
+      if (!line.startedAt) fields.startedAt = endedAt;
+      updateLine(line.id, fields);
     }
-    line.endedAt = nowIso();
-    if (!line.startedAt) line.startedAt = line.endedAt;
     save();
   }
 
@@ -207,10 +214,8 @@ function onSendsRefused(event) {
   event.lineIds.forEach(function (id) {
     var line = findLineById(id);
     if (!line) return;
-    line.text = '';
-    line.aborted = true;
-    line.endedAt = nowIso();
-    if (!line.startedAt) line.startedAt = line.endedAt;
+    var endedAt = nowIso();
+    updateLine(id, { text: '', aborted: true, startedAt: line.startedAt || endedAt, endedAt: endedAt });
   });
   save();
 }
@@ -219,10 +224,8 @@ function onPendingDropped(event) {
   event.items.forEach(function (item) {
     var line = findLineById(item.lineId);
     if (!line) return;
-    line.text = '';
-    line.aborted = true;
-    line.endedAt = nowIso();
-    if (!line.startedAt) line.startedAt = line.endedAt;
+    var endedAt = nowIso();
+    updateLine(item.lineId, { text: '', aborted: true, startedAt: line.startedAt || endedAt, endedAt: endedAt });
   });
 }
 
@@ -230,18 +233,16 @@ function onAbandoned(event) {
   event.sends.forEach(function (item) {
     var line = findLineById(item.lineId);
     if (!line) return;
-    line.text = item.text;
-    if (line.text.length < item.length) line.aborted = true;
-    line.endedAt = nowIso();
-    if (!line.startedAt) line.startedAt = line.endedAt;
+    var endedAt = nowIso();
+    var fields = { text: item.text, startedAt: line.startedAt || endedAt, endedAt: endedAt };
+    if (item.text.length < item.length) fields.aborted = true;
+    updateLine(item.lineId, fields);
   });
   event.pending.forEach(function (item) {
     var line = findLineById(item.lineId);
     if (!line) return;
-    line.text = '';
-    line.aborted = true;
-    line.endedAt = nowIso();
-    if (!line.startedAt) line.startedAt = line.endedAt;
+    var endedAt = nowIso();
+    updateLine(item.lineId, { text: '', aborted: true, startedAt: line.startedAt || endedAt, endedAt: endedAt });
   });
   syncSending();
   if (event.sends.length) save();
@@ -276,15 +277,17 @@ function onPaddleChar(event) {
       band: db.settings.band,
       freqKhz: db.settings.freqKhz
     };
-    db.lines.push(fresh);
+    addLine(fresh);
     keyer.setPaddleLine(fresh.id);
     lineId = fresh.id;
   }
 
   var line = findLineById(lineId);
   if (line) {
-    line.text = String(line.text || '') + (event.space ? ' ' : '') + event.token;
-    line.endedAt = nowIso();
+    updateLine(line.id, {
+      text: String(line.text || '') + (event.space ? ' ' : '') + event.token,
+      endedAt: nowIso()
+    });
     audioTxToken(line, event.token);
   }
   if (ui.screen === 'operate') renderTranscript();
@@ -293,10 +296,11 @@ function onPaddleChar(event) {
 function onPaddleEnd(event) {
   var line = findLineById(event.lineId);
   if (!line) return;
-  line.text = String(line.text || '').replace(/\s+$/, '');
-  line.endedAt = nowIso();
-  if (!line.text) {
-    db.lines = db.lines.filter(function (l) { return l.id !== line.id; });
+  var text = String(line.text || '').replace(/\s+$/, '');
+  if (!text) {
+    removeLine(line.id);
+  } else {
+    updateLine(line.id, { text: text, endedAt: nowIso() });
   }
   save();
   if (ui.screen === 'operate') {

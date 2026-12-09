@@ -1,4 +1,6 @@
 import { activeSession } from './app/selectors.js';
+import { setActiveSessionId } from './app/actions/log.js';
+import { setScreen } from './app/actions/ui.js';
 import { clone } from './domain/format.js';
 import { normalizeDb } from './domain/model.js';
 /* N7TD Logger — entry orchestration.
@@ -17,7 +19,7 @@ import { $, $$ } from './ui/dom.js';
 
 export function go(screen) {
   if (SCREENS.indexOf(screen) === -1) return;
-  ui.screen = screen;
+  setScreen(screen);
   $$('.screen').forEach(function (el) {
     el.classList.toggle('is-on', el.dataset.screen === screen);
   });
@@ -50,8 +52,8 @@ export function requestPersistentStorage() {
 
 export function finishBoot() {
   applyTheme();
-  if (!activeSession()) db.activeSessionId = null;
-  ui.screen = activeSession() ? 'operate' : 'sessions';
+  if (!activeSession()) setActiveSessionId(null);
+  setScreen(activeSession() ? 'operate' : 'sessions');
   setBooted(true);
   buildMacroEditors();
   bindGlobalEvents();

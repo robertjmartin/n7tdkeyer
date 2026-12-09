@@ -1,5 +1,6 @@
 import { USB_PORT, keyer, keyerLabel, keyerWrite } from './app/keyer-link.js';
-import { db, save, storagePersisted, ui } from './state.js';
+import { addDiag } from './app/actions/log.js';
+import { db, save, status, ui } from './state.js';
 import { esc, fmtTime, nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
@@ -8,16 +9,15 @@ import { $ } from './ui/dom.js';
  * ES module: imports what it uses. */
 
 export function diag(dir, text) {
-  db.diag.push({ ts: nowIso(), dir: dir, text: text });
-  if (db.diag.length > 400) db.diag = db.diag.slice(-400);
+  addDiag({ ts: nowIso(), dir: dir, text: text });
   save();
   if (ui.screen === 'diagnostics') renderDiagnostics();
 }
 
 /* Whether the browser promised to keep the log when storage runs low. */
 export function storageLabel() {
-  if (storagePersisted === null) return 'storage unknown';
-  return storagePersisted ? 'storage persistent' : 'storage best-effort';
+  if (status.storagePersisted === null) return 'storage unknown';
+  return status.storagePersisted ? 'storage persistent' : 'storage best-effort';
 }
 
 export function renderDiagnostics() {

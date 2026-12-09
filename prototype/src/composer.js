@@ -4,6 +4,8 @@ import { keyer, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, key
 import { keyerChunks } from './domain/keyer-text.js';
 import { focusInput, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
 import { deriveQso, extractCall, resolveMacro, source } from './domain/parse.js';
+import { addLines, commitQso } from './app/actions/log.js';
+import { clearOpenQso, openQsoFor, setExportAnyway, setRxStarted } from './app/actions/ui.js';
 import { db, save, toast, ui } from './state.js';
 import { commitLine, noticeLine, renderTranscript } from './transcript.js';
 import { compactTime, nowIso, uid } from './domain/format.js';
@@ -34,7 +36,7 @@ export function act() {
       focusInput();
       return;
     }
-    ui.openQso = { openerId: line.id, call: call };
+    openQsoFor(line.id, call);
     noticeLine('QSO opened · ' + call);
     save();
     renderOperate();
@@ -54,7 +56,7 @@ export function logQso() {
     if (db.lines[i].id === ui.openQso.openerId) { opener = db.lines[i]; break; }
   }
   if (!opener) {
-    ui.openQso = null;
+    clearOpenQso();
     renderOperate();
     return;
   }
@@ -63,7 +65,7 @@ export function logQso() {
   var at = -1;
   lines.forEach(function (line, index) { if (line.id === opener.id) at = index; });
   if (at < 0) {
-    ui.openQso = null;
+    clearOpenQso();
     renderOperate();
     return;
   }
@@ -72,7 +74,7 @@ export function logQso() {
 
   if (!d.call) {
     toast('No callsign found — the QSO was not logged.');
-    ui.openQso = null;
+    clearOpenQso();
     renderOperate();
     return;
   }
@@ -120,15 +122,13 @@ export function logQso() {
     }
   }
   qso.audio = spans;
-  db.qsos.push(qso);
-
-  for (var j = at; j < lines.length; j++) {
-    if (lines[j].dir === 'notice') continue;
-    lines[j].qsoId = qso.id;
-  }
-  opener.opener = true;
-  ui.openQso = null;
-  ui.exportAnyway = false;
+  commitQso(qso, lines.slice(at).filter(function (line) {
+    return line.dir !== 'notice';
+  }).map(function (line) {
+    return line.id;
+  }), opener.id);
+  clearOpenQso();
+  setExportAnyway(false);
   save();
 
   noticeLine('QSO logged · ' + qso.call);
@@ -164,6 +164,7 @@ export function sendText(text, source) {
     toast('That text has a character the Keyer cannot send.');
     return false;
   }
+  var lines = [];
   var items = chunks.map(function (chunk) {
     var line = {
       id: uid(),
@@ -178,10 +179,11 @@ export function sendText(text, source) {
       band: db.settings.band,
       freqKhz: db.settings.freqKhz
     };
-    db.lines.push(line);
+    lines.push(line);
     return { lineId: line.id, text: chunk.text, tokens: chunk.tokens };
   });
   if (!items.length) return false;
+  addLines(lines);
 
   save();
   renderTranscript();
@@ -215,7 +217,7 @@ export function sendTyped() {
   }
   if (sendText(text, 'typed')) {
     input.value = '';
-    ui.rxStartedAt = null;
+    setRxStarted(null);
     resetPill();
     renderComposerOnly();
     focusInput();

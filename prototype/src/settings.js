@@ -1,3 +1,4 @@
+import { updateMacro } from './app/actions/log.js';
 import { COLOR_KEYS } from './domain/model.js';
 import { renderAudioSettings } from './audio.js';
 import { USB_PORT, keyer } from './app/keyer-link.js';
@@ -30,7 +31,7 @@ export function buildMacroEditors() {
     if (!input) return;
     var activity = input.dataset.activity;
     var index = Number(input.dataset.index);
-    db.settings.macros[activity][index] = input.value;
+    updateMacro(activity, index, input.value);
     save();
     if (ui.screen === 'operate') renderMacros();
   });

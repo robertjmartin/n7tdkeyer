@@ -2,6 +2,7 @@ import { activeSession, liveQso } from '../../../app/selectors.js';
 import { audioPlayQso } from '../../../audio.js';
 import { deleteQso, exportActiveAdif, renderLogTable, saveQsoEdit } from '../../../log.js';
 import { exportSession } from '../../../sessions.js';
+import { setEditQso, setExportAnyway } from '../../../app/actions/ui.js';
 import { ui } from '../../../state.js';
 import { $ } from '../../dom.js';
 
@@ -26,11 +27,11 @@ export function bindLog() {
     if (!button) return;
     var action = button.dataset.action;
     if (action === 'export-anyway') {
-      ui.exportAnyway = true;
+      setExportAnyway(true);
       exportActiveAdif();
     }
     if (action === 'edit-qso') {
-      ui.editQsoId = button.dataset.id;
+      setEditQso(button.dataset.id);
       renderLogTable();
       setTimeout(function () {
         var input = $('.edit-form input[name="call"]');
@@ -38,7 +39,7 @@ export function bindLog() {
       }, 0);
     }
     if (action === 'cancel-edit') {
-      ui.editQsoId = null;
+      setEditQso(null);
       renderLogTable();
     }
     if (action === 'delete-qso') deleteQso(button.dataset.id);
@@ -56,7 +57,7 @@ export function bindLog() {
   $('#screen-log').addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && ev.target.closest('form[data-edit-id]')) {
       ev.preventDefault();
-      ui.editQsoId = null;
+      setEditQso(null);
       renderLogTable();
     }
   });

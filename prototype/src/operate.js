@@ -3,6 +3,7 @@ import { audioChipHtml, renderPlaybackBar } from './audio.js';
 import { keyer, keyerChipState, keyerMuteTyping } from './app/keyer-link.js';
 import { renderLinePane } from './linepane.js';
 import { deriveQso, source } from './domain/parse.js';
+import { clearOpenQso, setOpenQsoCall } from './app/actions/ui.js';
 import { MACRO_LABELS, db, ui } from './state.js';
 import { pinTranscriptToLatest, renderTranscript } from './transcript.js';
 import { esc, fmtTime } from './domain/format.js';
@@ -89,12 +90,12 @@ export function renderQsoBar() {
   }
   var derived = openDerived();
   if (!derived) {
-    ui.openQso = null;
+    clearOpenQso();
     bar.hidden = true;
     pinTranscriptToLatest();
     return;
   }
-  ui.openQso.call = derived.call || ui.openQso.call;
+  if (derived.call && derived.call !== ui.openQso.call) setOpenQsoCall(derived.call);
   bar.hidden = false;
 
   var rows = '';

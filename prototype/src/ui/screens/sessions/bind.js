@@ -1,6 +1,7 @@
 import { activeSession, sessionById } from '../../../app/selectors.js';
 import { go } from '../../../app.js';
 import { armDeleteSession, enterSession, exportSession, renderExportNudge, startSession, updateRefHint } from '../../../sessions.js';
+import { updateSession } from '../../../app/actions/log.js';
 import { nowIso } from '../../../domain/format.js';
 import { save } from '../../../state.js';
 import { $ } from '../../dom.js';
@@ -34,8 +35,7 @@ export function bindSessions() {
     if (!notes) return;
     var session = sessionById(notes.dataset.sessionNotes);
     if (!session) return;
-    session.notes = notes.value || null;
-    session.updatedAt = nowIso();
+    updateSession(session.id, { notes: notes.value || null, updatedAt: nowIso() });
     save();
   });
 }

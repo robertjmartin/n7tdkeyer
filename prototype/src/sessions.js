@@ -5,6 +5,9 @@ import { buildAdif, buildTranscript } from './domain/export/index.js';
 import { renderLog } from './log.js';
 import { resetPill } from './operate.js';
 import { parseRefs, refType } from './domain/parse.js';
+import { setExport } from './app/actions/log.js';
+import { deleteSessionRecord, enterSession as recordSessionEnter, startSession as recordSessionStart } from './app/actions/session.js';
+import { setDeleteArm } from './app/actions/ui.js';
 import { db, save, toast, ui } from './state.js';
 import { esc, fmtStarted, nowIso, uid } from './domain/format.js';
 import { $, $$, download } from './ui/dom.js';
@@ -156,16 +159,7 @@ export function startSession() {
     updatedAt: now,
     deletedAt: null
   };
-  db.sessions.push(newSession);
-  db.activeSessionId = newSession.id;
-  db.settings.myCall = myCall;
-  ui.openQso = null;
-  ui.editQsoId = null;
-  ui.exportAnyway = false;
-  ui.rxStartedAt = null;
-  ui.rxAudioFrom = null;
-  ui.cursorLineId = null;
-  ui.correctingId = null;
+  recordSessionStart(newSession, myCall);
   var input = $('#input');
   if (input) input.value = '';
   resetPill();
@@ -188,14 +182,7 @@ export function enterSession(id) {
   var session = sessionById(id);
   if (!session) return;
   audioLeaveSession();
-  db.activeSessionId = session.id;
-  ui.openQso = null;
-  ui.editQsoId = null;
-  ui.exportAnyway = false;
-  ui.rxStartedAt = null;
-  ui.rxAudioFrom = null;
-  ui.cursorLineId = null;
-  ui.correctingId = null;
+  recordSessionEnter(session.id);
   var input = $('#input');
   if (input) input.value = '';
   resetPill();
@@ -210,11 +197,11 @@ export function armDeleteSession(id) {
     deleteSession(id);
     return;
   }
-  ui.deleteArm = { id: id, at: now };
+  setDeleteArm({ id: id, at: now });
   renderSessions();
   setTimeout(function () {
     if (ui.deleteArm && ui.deleteArm.id === id) {
-      ui.deleteArm = null;
+      setDeleteArm(null);
       if (ui.screen === 'sessions') renderSessions();
     }
   }, 5000);
@@ -228,16 +215,7 @@ export function deleteSession(id) {
     return;
   }
   var now = nowIso();
-  session.deletedAt = now;
-  session.updatedAt = now;
-  db.qsos.forEach(function (q) {
-    if (q.sessionId === id && !q.deletedAt) {
-      q.deletedAt = now;
-      q.updatedAt = now;
-    }
-  });
-  if (db.activeSessionId === id) db.activeSessionId = null;
-  ui.deleteArm = null;
+  deleteSessionRecord(id, now);
   save();
   renderSessions();
   toast('Session deleted — transcript lines are kept.');
@@ -273,7 +251,7 @@ export function exportSession(id, options) {
       download(sidecar.name, sidecar.content, 'application/json');
     }, (options.adif !== false ? files.length * 300 : 0) + 40);
   }
-  db.exports[id] = nowIso();
+  setExport(id, nowIso());
   save();
   if (ui.screen === 'sessions') renderSessions();
   if (ui.screen === 'log') renderLog();

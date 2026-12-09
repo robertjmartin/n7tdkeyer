@@ -23,8 +23,10 @@ only module the page loads by name.
 ```
 src/
   main.js          entry: boots, and exposes the handle the tests use
-  app.js           screens and boot (the only module that replaces `db`)
-  state.js         working copy, defaults, repository handle, session lookup
+  app.js           screens and boot
+  app/store.js     state slices, dispatch, subscribe; one writer per transition
+  app/actions/*.js the only modules that write state (ui, log, session, status)
+  state.js         live slices, persistence, theme, repository handle
   repository.js    IndexedDB log store with diff-and-commit
   serial.js        the Keyer transport seam and its frame codec
   domain/keyer-text.js        CW text, tokens, prosigns and the morse table

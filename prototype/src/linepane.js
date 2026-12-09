@@ -5,6 +5,8 @@ import { keyer, keyerConnected, keyerMuteTyping } from './app/keyer-link.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
 import { focusInput, renderOperate } from './operate.js';
 import { deriveQso, extractCall } from './domain/parse.js';
+import { addLine, insertLine, removeLine, removeLines, updateLine, updateQso } from './app/actions/log.js';
+import { clearOpenQso, closeReview, openQsoFor, openReview, selectForReview, setCorrecting, setFollow, setPaneLine, setPaneStarted } from './app/actions/ui.js';
 import { db, save, toast, ui } from './state.js';
 import { correctionRoot, renderTranscript } from './transcript.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
@@ -18,15 +20,15 @@ import { $ } from './ui/dom.js';
 export function pruneEmptyNotes(keepId) {
   var session = activeSession();
   if (!session) return false;
-  var removed = false;
-  db.lines = db.lines.filter(function (l) {
-    if (l.sessionId !== session.id || l.dir !== 'nt') return true;
-    if (l.id === keepId) return true;
-    if (String(l.text || '').trim()) return true;
-    removed = true;
-    return false;
+  var empty = [];
+  db.lines.forEach(function (l) {
+    if (l.sessionId !== session.id || l.dir !== 'nt') return;
+    if (l.id === keepId) return;
+    if (String(l.text || '').trim()) return;
+    empty.push(l.id);
   });
-  return removed;
+  if (empty.length) removeLines(empty);
+  return empty.length > 0;
 }
 
 export function isLastOfQso(lines, index) {
@@ -49,13 +51,9 @@ export function selectLine(id) {
   var line = findLineById(id);
   if (!line || line.sessionId !== session.id) return;
   if (pruneEmptyNotes(id)) save();
-  if (ui.selectedLineId !== id) {
-    ui.paneLineId = null;
-    ui.paneStarted = null;
-    ui.correctingId = null;
-  }
-  ui.selectedLineId = id;
-  ui.follow = false;
+  if (ui.selectedLineId !== id) openReview(id);
+  else selectForReview(id);
+  setFollow(false);
   renderTranscript();
   renderLinePane(true);
   scrollSelectedIntoView();
@@ -118,9 +116,7 @@ export function focusLinePane() {
 
 export function clearLineSelection() {
   if (pruneEmptyNotes(null)) save();
-  ui.selectedLineId = null;
-  ui.paneLineId = null;
-  ui.paneStarted = null;
+  closeReview();
   renderLinePane(true);
   renderTranscript();
   focusInput();
@@ -148,15 +144,14 @@ export function renderLinePane(force) {
   pane.hidden = !line;
 
   if (!line) {
-    ui.selectedLineId = null;
-    ui.paneLineId = null;
+    if (ui.selectedLineId || ui.paneLineId) closeReview();
     pane.innerHTML = '';
     return;
   }
 
   /* Keep in-progress edits when the panel is re-rendered for the same line. */
   if (!force && ui.paneLineId === line.id) return;
-  ui.paneLineId = line.id;
+  setPaneLine(line.id);
 
   var session = activeSession();
   var lines = session ? sessionLines(session.id) : [];
@@ -264,7 +259,7 @@ export function saveLineEdit(applyToQso) {
 
   if (line.dir === 'rx') {
     if (value === String(line.text || '').toUpperCase()) {
-      ui.correctingId = null;
+      setCorrecting(null);
       renderLinePane(true);
       focusLinePane();
       return;
@@ -286,12 +281,12 @@ export function saveLineEdit(applyToQso) {
     if (line.audio) {
       correction.audio = { take: line.audio.take, from: line.audio.from, to: line.audio.to };
     }
-    db.lines.push(correction);
+    addLine(correction);
     /* The correction is what the transcript now shows, so the selection moves
      * to it: the pane keeps the text the operator just saved and the row keeps
      * its highlight. The superseded record stays in the log, untouched. */
-    ui.selectedLineId = correction.id;
-    ui.correctingId = null;
+    selectForReview(correction.id);
+    setCorrecting(null);
     if (applyToQso && correction.qsoId) rederiveLoggedQso(correction.qsoId);
     save();
     renderTranscript();
@@ -302,16 +297,17 @@ export function saveLineEdit(applyToQso) {
   }
 
   /* A note is edited in place: it is not copy, and it carries no audio. */
-  line.text = value;
+  var fields = { text: value };
   /* Timestamps record when the line happened, not when it was corrected, so
    * an edit never moves them. Only a fresh note has none to keep: it starts
    * at its first keystroke and ends when it is first saved. */
   if (!line.startedAt) {
-    line.startedAt = (ui.paneStarted && ui.paneStarted.id === line.id) ? ui.paneStarted.at : nowIso();
-    ui.paneStarted = null;
+    fields.startedAt = (ui.paneStarted && ui.paneStarted.id === line.id) ? ui.paneStarted.at : nowIso();
+    setPaneStarted(null);
   }
-  if (!line.endedAt) line.endedAt = nowIso();
-  line.editedAt = nowIso();
+  if (!line.endedAt) fields.endedAt = nowIso();
+  fields.editedAt = nowIso();
+  updateLine(line.id, fields);
   save();
   renderTranscript();
   renderLinePane(true);
@@ -336,15 +332,18 @@ export function rederiveLoggedQso(qsoId) {
   }
   if (start < 0) return false;
   var derived = deriveQso(lines[start], lines.slice(start + 1, end + 1), session);
-  if (derived.call) qso.call = derived.call;
-  qso.rstSent = derived.rstSent;
-  if (derived.rstRcvd) qso.rstRcvd = derived.rstRcvd;
-  qso.theirState = derived.theirState;
-  qso.theirGrid = derived.theirGrid;
-  qso.theirRefs = derived.theirRefs.map(function (ref) {
-    return { type: ref.type, ref: ref.ref };
-  });
-  qso.updatedAt = nowIso();
+  var fields = {
+    rstSent: derived.rstSent,
+    theirState: derived.theirState,
+    theirGrid: derived.theirGrid,
+    theirRefs: derived.theirRefs.map(function (ref) {
+      return { type: ref.type, ref: ref.ref };
+    }),
+    updatedAt: nowIso()
+  };
+  if (derived.call) fields.call = derived.call;
+  if (derived.rstRcvd) fields.rstRcvd = derived.rstRcvd;
+  updateQso(qsoId, fields);
   return true;
 }
 
@@ -355,10 +354,9 @@ export function deleteSelectedLine() {
     toast('Only RX and note lines can be deleted.');
     return;
   }
-  if (ui.openQso && ui.openQso.openerId === line.id) ui.openQso = null;
-  db.lines = db.lines.filter(function (l) { return l.id !== line.id; });
-  ui.selectedLineId = null;
-  ui.paneLineId = null;
+  if (ui.openQso && ui.openQso.openerId === line.id) clearOpenQso();
+  removeLine(line.id);
+  closeReview();
   save();
   renderOperate();
   focusInput();
@@ -390,10 +388,9 @@ export function convertSelectedToTx() {
   if (!sendText(value, line.src || 'typed')) return;
 
   /* The RX line is replaced by the TX line the Keyer is now sending. */
-  db.lines = db.lines.filter(function (l) { return l.id !== line.id; });
-  if (ui.openQso && ui.openQso.openerId === line.id) ui.openQso = null;
-  ui.selectedLineId = null;
-  ui.paneLineId = null;
+  removeLine(line.id);
+  if (ui.openQso && ui.openQso.openerId === line.id) clearOpenQso();
+  closeReview();
   save();
   renderOperate();
   focusInput();
@@ -422,8 +419,8 @@ export function insertNoteAfterSelected() {
     band: db.settings.band,
     freqKhz: db.settings.freqKhz
   };
-  db.lines.splice(at + 1, 0, note);
-  ui.follow = false;
+  insertLine(at + 1, note);
+  setFollow(false);
   save();
   selectLine(note.id);
   focusLinePane();
@@ -445,7 +442,7 @@ export function addSelectedToPreviousQso() {
     toast('The line before this one is not in a QSO.');
     return;
   }
-  line.qsoId = qso.id;
+  updateLine(line.id, { qsoId: qso.id });
   save();
   renderTranscript();
   renderLinePane(true);
@@ -468,7 +465,7 @@ export function removeSelectedFromQso() {
     toast('Only the last line of a QSO can be removed.');
     return;
   }
-  line.qsoId = null;
+  updateLine(line.id, { qsoId: null });
   save();
   renderTranscript();
   renderLinePane(true);
@@ -501,10 +498,10 @@ export function convertSelectedToQsoStart() {
     toast('No callsign found — the line cannot start a QSO.');
     return;
   }
-  ui.openQso = { openerId: line.id, call: call };
-  ui.selectedLineId = null;
-  ui.paneLineId = null;
-  ui.follow = true;
+  openQsoFor(line.id, call);
+  selectForReview(null);
+  setPaneLine(null);
+  setFollow(true);
   save();
   renderOperate();
   focusInput();

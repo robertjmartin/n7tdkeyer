@@ -2,6 +2,8 @@ import { activeSession, findLineById, sessionLines } from './app/selectors.js';
 import { audioRxSpan, lineHasAudio } from './audio.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
 import { renderBanner, renderQsoBar, resetPill } from './operate.js';
+import { addLine } from './app/actions/log.js';
+import { clearRxStarted } from './app/actions/ui.js';
 import { db, save, ui } from './state.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -32,7 +34,7 @@ export function noticeLine(text) {
     band: db.settings.band,
     freqKhz: db.settings.freqKhz
   };
-  db.lines.push(line);
+  addLine(line);
   save();
   if (ui.screen === 'operate') renderTranscript();
   return line;
@@ -70,9 +72,8 @@ export function commitLine(dir, text, src) {
     var span = audioRxSpan();
     if (span) line.audio = span;
   }
-  db.lines.push(line);
-  ui.rxStartedAt = null;
-  ui.rxAudioFrom = null;
+  addLine(line);
+  clearRxStarted();
   save();
   var input = $('#input');
   if (input) input.value = '';

@@ -19,10 +19,10 @@ function lint(source, filename) {
   });
 }
 
-function assertRejected(source, filename) {
+function assertRejected(source, filename, rule) {
   var result = lint(source, filename);
   assert.equal(result.status, 1, 'expected a lint error for ' + filename + '\n' + result.stdout);
-  assert.match(result.stdout, /no-restricted-paths/);
+  assert.match(result.stdout, new RegExp(rule || 'no-restricted-paths'));
 }
 
 test('domain may not import the UI', function () {
@@ -51,5 +51,24 @@ test('app may not import ui (except the dom helper)', function () {
 
 test('a legal same-layer import passes', function () {
   var result = lint("import { pad2 } from './format.js';\nexport const probe = pad2;\n", 'prototype/src/domain/probe.js');
+  assert.equal(result.status, 0, result.stdout);
+});
+
+/* W2.1: the store's slices are written only through app/actions. */
+
+test('a module may not write the log', function () {
+  assertRejected("import { db } from './state.js';\nexport function probe() { db.lines = []; }\n", 'prototype/src/composer.js', 'no-restricted-syntax');
+});
+
+test('a module may not push straight into the log', function () {
+  assertRejected("import { db } from './state.js';\nexport function probe(line) { db.lines.push(line); }\n", 'prototype/src/composer.js', 'no-restricted-syntax');
+});
+
+test('a module may not write the view state', function () {
+  assertRejected("import { ui } from '../../../state.js';\nexport function probe() { ui.screen = 'log'; }\n", 'prototype/src/ui/screens/log/bind.js', 'no-restricted-syntax');
+});
+
+test('an action may write its slice', function () {
+  var result = lint("export function probe(db) { db.lines = []; }\n", 'prototype/src/app/actions/probe.js');
   assert.equal(result.status, 0, result.stdout);
 });

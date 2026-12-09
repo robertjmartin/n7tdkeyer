@@ -4,6 +4,9 @@ import { focusLinePane, renderLinePane, selectLine, selectedLine } from './linep
 import { renderLog } from './log.js';
 import { renderStation } from './operate.js';
 import { source } from './domain/parse.js';
+import { setLineAudio } from './app/actions/log.js';
+import { setCorrecting, setCursorLine, setDeleteArm, setRxAudioFrom } from './app/actions/ui.js';
+import { registerSlice } from './app/store.js';
 import { db, toast, ui } from './state.js';
 import { MORSE_CODES } from './domain/keyer-text.js';
 import { audioDeleteTakeRows, audioSweepOrphans, audioTakeBlob, audioTakesForSession } from './platform/audio/audio-repository.js';
@@ -62,6 +65,8 @@ export var audioState = {
   takes: [],
   bytes: 0
 };
+
+registerSlice('audio', audioState);
 
 
 export var AUDIO_END_TEXT = {
@@ -279,9 +284,13 @@ export function audioTxToken(line, text) {
   var now = audioOffsetNow();
   if (now == null) return;
   if (!line.audio || line.audio.take !== audioState.takeId) {
-    line.audio = { take: audioState.takeId, from: Math.max(0, now - duration), to: now };
+    setLineAudio(line.id, { take: audioState.takeId, from: Math.max(0, now - duration), to: now });
   } else {
-    line.audio.to = Math.max(line.audio.to || 0, now);
+    setLineAudio(line.id, {
+      take: line.audio.take,
+      from: line.audio.from,
+      to: Math.max(line.audio.to || 0, now)
+    });
   }
 }
 
@@ -289,7 +298,7 @@ export function audioMarkRxStart() {
   if (audioState.status !== 'recording') return;
   if (ui.rxAudioFrom != null) return;
   var now = audioOffsetNow();
-  if (now != null) ui.rxAudioFrom = now;
+  if (now != null) setRxAudioFrom(now);
 }
 
 export function audioRxSpan() {
@@ -420,7 +429,7 @@ export function audioPlayQso(qso) {
 /* Review cursor and corrections                                     */
 
 export function audioSetCursor(lineId) {
-  ui.cursorLineId = lineId;
+  setCursorLine(lineId);
   if (ui.screen === 'operate') renderTranscript();
 }
 
@@ -476,7 +485,7 @@ export function audioCorrect() {
     toast('Stop the send before correcting.');
     return;
   }
-  ui.correctingId = line.id;
+  setCorrecting(line.id);
   audioSetCursor(line.id);
   selectLine(line.id);
   renderLinePane(true);
@@ -551,7 +560,7 @@ export function audioDeleteSessionAudio() {
     toast('This session has no audio.');
     return;
   }
-  ui.deleteArm = null;
+  setDeleteArm(null);
   var chain = Promise.resolve();
   takes.forEach(function (take) {
     chain = chain.then(function () { return audioDeleteTakeRows(take); });

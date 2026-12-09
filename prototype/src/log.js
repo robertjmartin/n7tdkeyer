@@ -3,6 +3,8 @@ import { audioFactsText, audioQsoClipMs } from './audio.js';
 import { lintRefs } from './domain/export/index.js';
 import { isValidRef, normalizeReport, parseRefs } from './domain/parse.js';
 import { exportSession } from './sessions.js';
+import { updateQso } from './app/actions/log.js';
+import { setEditQso, setExportAnyway } from './app/actions/ui.js';
 import { db, save, toast, ui } from './state.js';
 import { esc, fmtDuration, fmtStarted, nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -145,17 +147,19 @@ export function saveQsoEdit(form) {
   var session = activeSession();
   var fallback = session && session.activities && session.activities[0] ? session.activities[0] : 'POTA';
 
-  qso.call = call;
-  qso.rstSent = normalizeReport(data.get('rstSent') || '599');
   var rcvd = String(data.get('rstRcvd') || '').trim();
-  qso.rstRcvd = rcvd ? normalizeReport(rcvd) : '';
-  qso.theirState = String(data.get('state') || '').trim().toUpperCase() || null;
-  qso.theirGrid = String(data.get('grid') || '').trim().toUpperCase() || null;
-  qso.theirRefs = parseRefs(data.get('refs') || '', fallback);
-  qso.comment = String(data.get('comment') || '').trim() || null;
-  qso.updatedAt = nowIso();
-  ui.editQsoId = null;
-  ui.exportAnyway = false;
+  updateQso(id, {
+    call: call,
+    rstSent: normalizeReport(data.get('rstSent') || '599'),
+    rstRcvd: rcvd ? normalizeReport(rcvd) : '',
+    theirState: String(data.get('state') || '').trim().toUpperCase() || null,
+    theirGrid: String(data.get('grid') || '').trim().toUpperCase() || null,
+    theirRefs: parseRefs(data.get('refs') || '', fallback),
+    comment: String(data.get('comment') || '').trim() || null,
+    updatedAt: nowIso()
+  });
+  setEditQso(null);
+  setExportAnyway(false);
   save();
   renderLog();
   toast('QSO updated.');
@@ -167,8 +171,8 @@ export function deleteQso(id) {
     if (db.qsos[i].id === id) { qso = db.qsos[i]; break; }
   }
   if (!qso) return;
-  qso.deletedAt = nowIso();
-  qso.updatedAt = qso.deletedAt;
+  var now = nowIso();
+  updateQso(id, { deletedAt: now, updatedAt: now });
   save();
   renderLog();
   toast('QSO deleted — transcript lines stay.');
@@ -179,11 +183,11 @@ export function exportActiveAdif() {
   if (!session) return;
   var lint = lintRefs(session, sessionQsos(session.id));
   if (lint.length && !ui.exportAnyway) {
-    ui.exportAnyway = true;
+    setExportAnyway(true);
     renderLog();
     toast('Ref check needs a look — press “Export anyway”.');
     return;
   }
-  ui.exportAnyway = false;
+  setExportAnyway(false);
   exportSession(session.id, { adif: true, json: false });
 }

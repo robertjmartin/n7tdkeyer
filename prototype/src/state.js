@@ -1,48 +1,33 @@
 /* N7TD Logger — the working copy and the repository handle.
  *
- * `db` is a live binding: modules import it and read whatever it currently is,
- * and only this module replaces it (through `setDb`, called by app.js at boot).
+ * The store (app/store.js) owns the state; this module re-exports the live
+ * slices and keeps the persistence and theme helpers that are not transitions.
  * Record shapes and normalizers live in domain/model.js; queries live in
  * app/selectors.js. */
 
 import { LoggerRepository } from './repository.js';
 import { clone } from './domain/format.js';
-import { COLOR_KEYS, COLOR_VARS, DEFAULT_SETTINGS, freshDb, safeColor } from './domain/model.js';
+import { COLOR_KEYS, COLOR_VARS, DEFAULT_SETTINGS, safeColor } from './domain/model.js';
+import { db, status, ui } from './app/store.js';
+import { loadLog } from './app/actions/log.js';
+import { setBooted as setBootedStatus, setPersistenceReady as setPersistenceReadyStatus, setStoragePersisted as setStoragePersistedStatus } from './app/actions/status.js';
+import { setToastTimer } from './app/actions/ui.js';
 import { $ } from './ui/dom.js';
+
+export { db, ui, status };
 
 export const LEGACY_KEY = 'n7td-logger-prototype-v1';
 export const SCREENS = ['operate', 'sessions', 'log', 'settings', 'diagnostics'];
 export const MACRO_LABELS = ['CQ', '599 BK', 'TU QRZ', '73', 'QRL?', 'AGN?', 'QRS', 'QSY'];
 
 export const repo = new LoggerRepository();
-export let persistenceReady = false;
-export let booted = false;
-export let storagePersisted = null;
 let storageErrorShown = false;
-export let db = freshDb();
-export const ui = {
-  screen: 'sessions',
-  openQso: null,
-  sending: null,
-  follow: true,
-  selectedLineId: null,
-  paneLineId: null,
-  rxStartedAt: null,
-  rxAudioFrom: null,
-  cursorLineId: null,
-  correctingId: null,
-  paneStarted: null,
-  editQsoId: null,
-  deleteArm: null,
-  exportAnyway: false,
-  toastTimer: null
-};
 
-/* Only this module replaces the working copy; everyone else mutates it. */
-export function setDb(next) { db = next; }
-export function setBooted(value) { booted = value; }
-export function setPersistenceReady(value) { persistenceReady = value; }
-export function setStoragePersisted(value) { storagePersisted = value; }
+/* Boot transitions go through their actions; the names stay for callers. */
+export function setDb(next) { loadLog(next); }
+export function setBooted(value) { setBootedStatus(value); }
+export function setPersistenceReady(value) { setPersistenceReadyStatus(value); }
+export function setStoragePersisted(value) { setStoragePersistedStatus(value); }
 
 repo.onError = function (err) {
   if (storageErrorShown) return;
@@ -75,7 +60,7 @@ export function clearLegacyDb() {
 }
 
 export function save() {
-  if (!booted || !persistenceReady) return;
+  if (!status.booted || !status.persistenceReady) return;
   /* The repository hashes and writes this later, in an async flush, so it must
    * not be handed the live working copy: a mutation between this call and the
    * write would change what gets persisted. */
@@ -86,7 +71,7 @@ export function save() {
  * closed tab must not outrun it. IndexedDB cannot be written synchronously, so
  * this only asks the repository to drain what is already queued. */
 window.addEventListener('pagehide', function () {
-  if (persistenceReady) repo.flush();
+  if (status.persistenceReady) repo.flush();
 });
 
 export function toast(message) {
@@ -95,5 +80,6 @@ export function toast(message) {
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(ui.toastTimer);
-  ui.toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  var timer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  setToastTimer(timer);
 }
