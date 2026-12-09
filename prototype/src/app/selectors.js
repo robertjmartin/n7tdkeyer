@@ -1,42 +1,48 @@
 /* N7TD Logger — queries over the working copy.
  *
  * Every read the screens need lives here, so there is one definition of
- * "active session", "the lines of a session" and "the open QSO's derive"
- * instead of one per screen. */
+ * "active session", "the lines of a session", "the open QSO" and "the opener
+ * of a QSO". The lookups are served from app/session-index.js, which is
+ * rebuilt once per store transition (W2.4).
+ *
+ * A line's QSO membership is `qsoId`; an opener is the first line of that
+ * QSO, and the open QSO is identified only by its opener id. Nothing else is
+ * stored, so the two descriptions of membership cannot drift (F6).
+ */
 
-import { deriveQso } from '../domain/parse.js';
+import { extractCall, deriveQso } from '../domain/parse.js';
 import { fmtStarted } from '../domain/format.js';
-import { resolveLines } from '../domain/model.js';
 import { db, ui } from '../state.js';
+import { getLogRevision } from './changes.js';
+import { indexFor } from './session-index.js';
+
+function index() { return indexFor(db, getLogRevision()); }
 
 export function activeSession() {
   if (!db.activeSessionId) return null;
-  return sessionById(db.activeSessionId);
+  return index().sessionsLive.get(db.activeSessionId) || null;
 }
 
 export function sessionById(id) {
-  for (var i = 0; i < db.sessions.length; i++) {
-    if (db.sessions[i].id === id && !db.sessions[i].deletedAt) return db.sessions[i];
-  }
-  return null;
+  return index().sessionsLive.get(id) || null;
 }
 
 export function sessionLines(id) {
-  return resolveLines(db.lines.filter(function (l) { return l.sessionId === id; }));
+  return index().sessionLines.get(id) || [];
 }
 
 export function sessionQsos(id) {
-  return db.qsos.filter(function (q) { return q.sessionId === id && !q.deletedAt; });
+  return index().sessionQsos.get(id) || [];
 }
 
 export function findLineById(id) {
-  for (var i = 0; i < db.lines.length; i++) {
-    if (db.lines[i].id === id) return db.lines[i];
-  }
-  return null;
+  return index().lines.get(id) || null;
 }
 
 export function lineIndexOf(lines, line) {
+  if (!line) return -1;
+  var at = index().sessionLinePositions.get(line.id);
+  if (at != null && lines[at] === line) return at;
   for (var i = 0; i < lines.length; i++) {
     if (lines[i].id === line.id) return i;
   }
@@ -44,16 +50,40 @@ export function lineIndexOf(lines, line) {
 }
 
 export function liveQso(id) {
-  for (var i = 0; i < db.qsos.length; i++) {
-    if (db.qsos[i].id === id && !db.qsos[i].deletedAt) return db.qsos[i];
-  }
-  return null;
+  var qso = index().qsos.get(id);
+  return qso && !qso.deletedAt ? qso : null;
 }
 
 export function previousQsoFor(lines, index) {
   if (index <= 0) return null;
   var prev = lines[index - 1];
   return prev.qsoId ? liveQso(prev.qsoId) : null;
+}
+
+/* The open QSO is its opener plus the call the transcript gives it; the call
+ * is never stored, so a corrected opener reads correctly without a write. */
+export function openQso() {
+  if (!ui.openQso || !ui.openQso.openerId) return null;
+  var opener = findLineById(ui.openQso.openerId);
+  if (!opener) return null;
+  var session = activeSession();
+  if (session && opener.sessionId !== session.id) return null;
+  return {
+    openerId: opener.id,
+    call: extractCall(opener.text, session ? session.myCall : '') || ''
+  };
+}
+
+export function openQsoId() {
+  return ui.openQso && ui.openQso.openerId ? ui.openQso.openerId : null;
+}
+
+/* The opener of a logged QSO is its first line; an open QSO's opener is the
+ * line that opened it. One rule, derived, for both. */
+export function isOpener(line) {
+  if (!line) return false;
+  if (line.qsoId) return index().openerByQso.get(line.qsoId) === line.id;
+  return openQsoId() === line.id;
 }
 
 /* What the open QSO looks like if it were logged now. The opener may have been

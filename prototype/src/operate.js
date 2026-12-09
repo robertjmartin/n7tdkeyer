@@ -1,11 +1,10 @@
-import { activeSession, openDerived, sessionLines } from './app/selectors.js';
-import { audioChipHtml, renderPlaybackBar } from './audio.js';
-import { keyer, keyerChipState, keyerMuteTyping } from './app/keyer-link.js';
-import { renderLinePane } from './linepane.js';
-import { deriveQso, source } from './domain/parse.js';
-import { clearOpenQso, setOpenQsoCall } from './app/actions/ui.js';
+import { activeSession, openDerived, openQso, sessionLines } from './app/selectors.js';
+import { audioChipHtml } from './audio.js';
+import { keyer, keyerChipState } from './app/keyer-link.js';
+import { deriveQso } from './domain/parse.js';
+import { clearOpenQso } from './app/actions/ui.js';
 import { MACRO_LABELS, db, ui } from './state.js';
-import { pinTranscriptToLatest, renderTranscript } from './transcript.js';
+import { pinTranscriptToLatest } from './transcript.js';
 import { esc, fmtTime } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
@@ -21,16 +20,13 @@ export function renderOperate() {
   if (!session) return;
   renderBanner();
   renderStation();
-  renderTranscript();
-  renderPlaybackBar();
   renderQsoBar();
   renderMacros();
   updateComposer();
-  renderLinePane();
 }
 
 export function renderBanner() {
-  var qso = ui.openQso;
+  var qso = openQso();
   $('#modeName').textContent = qso ? 'QSO' : 'CQ';
   var sub = qso ? (qso.call || '…') : '';
   if (ui.sending) sub += (sub ? ' · sending' : 'sending');
@@ -82,7 +78,7 @@ export function provenance(source) {
 export function renderQsoBar() {
   var bar = $('#qsoBar');
   if (!bar) return;
-  if (!ui.openQso) {
+  if (!openQso()) {
     bar.hidden = true;
     bar.innerHTML = '';
     pinTranscriptToLatest();
@@ -95,7 +91,6 @@ export function renderQsoBar() {
     pinTranscriptToLatest();
     return;
   }
-  if (derived.call && derived.call !== ui.openQso.call) setOpenQsoCall(derived.call);
   bar.hidden = false;
 
   var rows = '';
@@ -147,13 +142,6 @@ export function updateComposer() {
   resetPill();
 }
 
-export function focusInput() {
-  keyerMuteTyping();
-  if (!activeSession() || ui.screen !== 'operate' || ui.selectedLineId) return;
-  var input = $('#input');
-  if (input) input.focus({ preventScroll: true });
-}
-
 export function resetPill() {
   var pill = $('#dirPill');
   if (!pill) return;
@@ -167,7 +155,7 @@ export function updatePill(ev) {
   var dir = 'RX';
   if (ev && ev.shiftKey && (ev.ctrlKey || ev.metaKey)) dir = 'NT';
   else if (ev && ev.shiftKey) dir = 'TX';
-  else if (ev && (ev.ctrlKey || ev.metaKey) && !ui.openQso) dir = 'QSO';
+  else if (ev && (ev.ctrlKey || ev.metaKey) && !openQso()) dir = 'QSO';
   pill.textContent = dir;
   pill.dataset.dir = dir;
 }

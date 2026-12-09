@@ -1,15 +1,15 @@
-import { activeSession, findLineById, openDerived } from './app/selectors.js';
+import { activeSession, findLineById, openDerived, openQso } from './app/selectors.js';
 import { go } from './app.js';
 import { keyer, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, keyerStopSend } from './app/keyer-link.js';
 import { keyerChunks } from './domain/keyer-text.js';
-import { focusInput, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
-import { extractCall, resolveMacro, source } from './domain/parse.js';
+import { resetPill, updateComposer } from './operate.js';
+import { extractCall, resolveMacro } from './domain/parse.js';
 import { addLines } from './app/actions/log.js';
 import { logQso as logQsoAction } from './app/actions/qso.js';
-import { openQsoFor, setRxStarted } from './app/actions/ui.js';
+import { focusControl, focusOn, openQsoFor, repaint, setRxStarted } from './app/actions/ui.js';
 import { dispatch } from './app/store.js';
 import { db, save, toast, ui } from './state.js';
-import { commitLine, noticeLine, renderTranscript } from './transcript.js';
+import { commitLine, noticeLine } from './transcript.js';
 import { nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
@@ -26,7 +26,7 @@ export function act() {
   var input = $('#input');
   var text = input.value.trim();
 
-  if (!ui.openQso) {
+  if (!openQso()) {
     if (!text) {
       toast('Type the other station’s call first.');
       return;
@@ -35,14 +35,14 @@ export function act() {
     var call = extractCall(text, session.myCall);
     if (!call) {
       toast('No callsign found — the line is kept as RX.');
-      focusInput();
+      focusOn('input');
       return;
     }
-    openQsoFor(line.id, call);
+    openQsoFor(line.id);
     noticeLine('QSO opened · ' + call);
     save();
-    renderOperate();
-    focusInput();
+    repaint('operate');
+    focusOn('input');
     return;
   }
 
@@ -103,9 +103,7 @@ export function sendText(text, source) {
   addLines(lines);
 
   save();
-  renderTranscript();
-  renderStation();
-  renderBanner();
+  repaint('transcript', 'station', 'banner');
   keyerEnqueue(items);
   return true;
 }
@@ -121,7 +119,7 @@ export function stopSend() {
     var left = Math.max(0, total - sent);
     if (left) noticeLine('Send stopped · ' + left + ' of ' + total + ' characters unkeyed');
   }
-  renderOperate();
+  repaint('operate');
   return true;
 }
 
@@ -137,7 +135,7 @@ export function sendTyped() {
     setRxStarted(null);
     resetPill();
     renderComposerOnly();
-    focusInput();
+    focusOn('input');
   }
 }
 
@@ -154,7 +152,7 @@ export function sendNote() {
   }
   commitLine('nt', text, 'typed');
   resetPill();
-  focusInput();
+  focusOn('input');
 }
 
 export function sendMacro(index) {
@@ -178,13 +176,13 @@ export function sendMacro(index) {
     freq: db.settings.freqKhz
   });
   sendText(text, 'macro');
-  focusInput();
+  focusOn('input');
 }
 
 export function toggleKeyer() {
   if (keyer.adapter) {
     keyerDisconnect();
-    focusInput();
+    focusOn('input');
     toast('Keyer disconnected — typing still works.');
     return;
   }
@@ -194,19 +192,16 @@ export function toggleKeyer() {
   }
   if (!db.settings.keyerPort) {
     go('settings');
-    setTimeout(function () {
-      var select = $('#sPort');
-      if (select) select.focus();
-    }, 30);
+    focusControl('#sPort');
     return;
   }
   keyerConnect();
-  focusInput();
+  focusOn('input');
 }
 
 export function commitRx() {
   var input = $('#input');
   if (!input) return;
   commitLine('rx', input.value, 'typed');
-  focusInput();
+  focusOn('input');
 }

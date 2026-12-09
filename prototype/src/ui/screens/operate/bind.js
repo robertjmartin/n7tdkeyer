@@ -3,9 +3,9 @@ import { audioCorrect, audioMarkRxStart, audioPause, audioPlayLine, audioReplayS
 import { act, commitRx, sendMacro, sendNote, sendTyped, stopSend, toggleKeyer } from '../../../composer.js';
 import { keyerMuteTyping } from '../../../app/keyer-link.js';
 import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, insertNoteAfterSelected, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from '../../../linepane.js';
-import { focusInput, resetPill, updatePill } from '../../../operate.js';
+import { resetPill, updatePill } from '../../../operate.js';
 import { nowIso } from '../../../domain/format.js';
-import { clearRxStarted, setFollow, setPaneStarted, setRxStarted } from '../../../app/actions/ui.js';
+import { clearRxStarted, focusOn, setFollow, setPaneStarted, setRxStarted } from '../../../app/actions/ui.js';
 import { ui } from '../../../state.js';
 import { $ } from '../../dom.js';
 
@@ -100,7 +100,7 @@ export function bindOperate() {
     if (ev.target.closest('.line, #linePane, button, a, input, select, textarea, form')) return;
     var selection = window.getSelection();
     if (selection && String(selection).length) return;
-    focusInput();
+    focusOn('input');
   });
 
   $('#stationStrip').addEventListener('click', function (ev) {
@@ -233,6 +233,6 @@ export function bindOperate() {
     var list = $('#transcript');
     list.scrollTop = list.scrollHeight;
     $('#jumpLatest').hidden = true;
-    focusInput();
+    focusOn('input');
   });
 }

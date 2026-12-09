@@ -54,6 +54,7 @@ bookkeeping only; playback and span rules are still walked by hand.
 | While the text is dirty the arrows belong to the caret | `keyboard.spec.js › dirty text keeps the arrows` |
 | `↓` past the last line returns to the composer | `keyboard.spec.js › the down arrow past the last line` |
 | `Esc` closes the pane and refocuses the composer | `keyboard.spec.js › Esc leaves review` |
+| A review step repaints the pane and the changed rows, never the 400-line window | `render.spec.js › stepping through review does not rebuild the transcript` |
 | `Enter` and `Shift`+`Enter` both save; newlines collapse to spaces | `keyboard.spec.js › saving an edit` |
 | Saving an RX edit appends a correction, marks the row `corrected`, toasts | `keyboard.spec.js › saving an edit` |
 | A note can be inserted after a line and saved in place | `keyboard.spec.js › a note can be inserted` |
@@ -139,10 +140,16 @@ bookkeeping only; playback and span rules are still walked by hand.
 | `domain` imports only `domain` | `npm run lint`; `test/lint/boundaries.test.mjs` |
 | `platform` imports only `domain` and `platform` | same |
 | `ui` imports `app` and `domain`, never `platform` | same |
-| Nothing imports `ui` (`ui/dom.js` excepted until W2.3) | same |
+| `app` imports no `ui` except the DOM helper; root screen modules may use the `ui/shell` pipeline until they move under `ui/` | same |
 | Each screen's controls are bound in its own `ui/screens/*/bind.js`; one key map in `ui/shell/keyboard.js` | manual; keyboard suite |
 | State is written only through `app/actions/*`; a direct `ui`/`status` write throws | `npm run lint`; `test/domain/store.test.mjs` |
 | Commit, log, delete and correction return effects; actions import no renderer and run in Node | `test/domain/effects.test.mjs` |
+| One commit repaints the transcript and the QSO bar only | `test/ui/render.spec.js` |
+| `ui/shell/render.js` is the only effect consumer; actions name containers, they do not call renderers | `npm run lint`; `test/domain/effects.test.mjs` |
+| Reads are served from one per-revision index; a 5,000-line session builds it once | `test/domain/index.test.mjs` |
+| The open QSO is its opener id, and a QSO's opener is its first line with that `qsoId` — no second field | `test/domain/index.test.mjs` |
+| Focus is an effect (`input`, `linePane`, `restore`); no timer moves focus | `test/lint/focus.test.mjs`; `keyboard.spec.js` |
+| Every write records a change; the journal replays to the same log | `test/domain/journal.test.mjs` |
 | Starting a session and entering a past one reset the same seven view fields through one action | `test/domain/store.test.mjs` |
 
 ## Persistence

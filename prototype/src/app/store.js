@@ -55,8 +55,13 @@ export let status = state.status;
 
 let listeners = [];
 let running = false;
+let revision = 0;
 
 export function getState() { return state; }
+
+/* Every transition bumps the revision. Selectors key their index on it, so a
+ * read after a write sees the new log without any caller invalidating a cache. */
+export function getRevision() { return revision; }
 
 /* Slices owned outside app/ (the Keyer link and the audio facade own their
  * state) register themselves here so getState() is the whole picture. */
@@ -71,6 +76,7 @@ export function dispatch(action, payload) {
   } finally {
     running = false;
   }
+  revision += 1;
   state.ui = deepFreeze(state.ui);
   state.status = deepFreeze(state.status);
   db = state.log;

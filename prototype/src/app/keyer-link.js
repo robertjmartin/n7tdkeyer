@@ -1,15 +1,13 @@
 import { activeSession, findLineById } from './selectors.js';
 import { audioTxToken } from '../audio.js';
-import { diag, renderDiagnostics } from '../diagnostics.js';
+import { diag } from '../diagnostics.js';
 import { selectedLine } from '../linepane.js';
-import { focusInput, renderBanner, renderQsoBar, renderStation } from '../operate.js';
 import { SimulatedAdapter, WebSerialAdapter } from '../serial.js';
-import { renderSettings } from '../settings.js';
 import { addLine, clearLineFields, removeLine, updateLine, updateSettings } from './actions/log.js';
-import { setSending } from './actions/ui.js';
+import { focusOn, repaint, setSending } from './actions/ui.js';
 import { registerSlice } from './store.js';
 import { db, save, toast, ui } from '../state.js';
-import { noticeLine, renderTranscript } from '../transcript.js';
+import { noticeLine } from '../transcript.js';
 import { KeyerClient } from '../platform/keyer/client.js';
 import { PROTOCOL_VERSION } from '../platform/keyer/protocol.js';
 import { nowIso, uid } from '../domain/format.js';
@@ -53,12 +51,9 @@ export function keyerChipState() {
 
 export function keyerRender() {
   renderPaddleMute();
-  if (ui.screen === 'operate' && activeSession()) {
-    renderStation();
-    renderBanner();
-  }
-  if (ui.screen === 'settings') renderSettings();
-  if (ui.screen === 'diagnostics') renderDiagnostics();
+  if (ui.screen === 'operate' && activeSession()) repaint('station', 'banner');
+  if (ui.screen === 'settings') repaint('settings');
+  if (ui.screen === 'diagnostics') repaint('diagnostics');
 }
 
 /* ---------------------------------------------------------------- */
@@ -151,7 +146,6 @@ function applySpeed(wpm) {
   if (db.settings.wpm === wpm) return;
   updateSettings({ wpm: wpm });
   save();
-  if (ui.screen === 'settings') renderSettings();
   keyerRender();
 }
 
@@ -166,7 +160,7 @@ function onSendsStarted(event) {
   syncSending();
   save();
   keyerRender();
-  if (ui.screen === 'operate') renderTranscript();
+  if (ui.screen === 'operate') repaint('transcript');
 }
 
 function onSendProgress(event) {
@@ -178,7 +172,7 @@ function onSendProgress(event) {
   /* The confirmation is the end of this token: the line's audio window runs
    * from the first element keyed to the last one confirmed. */
   audioTxToken(line, event.token);
-  if (ui.screen === 'operate') renderTranscript();
+  if (ui.screen === 'operate') repaint('transcript');
 }
 
 function onSendDone(event) {
@@ -204,10 +198,7 @@ function onSendDone(event) {
 
   syncSending();
   keyerRender();
-  if (ui.screen === 'operate') {
-    renderTranscript();
-    renderQsoBar();
-  }
+  if (ui.screen === 'operate') repaint('transcript', 'qsoBar');
 }
 
 function onSendsRefused(event) {
@@ -256,7 +247,7 @@ function onAborted(event) {
    * lose their send too: they must not stay grey as if still queued. */
   syncSending();
   keyerRender();
-  if (ui.screen === 'operate') renderTranscript();
+  if (ui.screen === 'operate') repaint('transcript');
 }
 
 function onPaddleChar(event) {
@@ -290,7 +281,7 @@ function onPaddleChar(event) {
     });
     audioTxToken(line, event.token);
   }
-  if (ui.screen === 'operate') renderTranscript();
+  if (ui.screen === 'operate') repaint('transcript');
 }
 
 function onPaddleEnd(event) {
@@ -303,10 +294,7 @@ function onPaddleEnd(event) {
     updateLine(line.id, { text: text, endedAt: nowIso() });
   }
   save();
-  if (ui.screen === 'operate') {
-    renderTranscript();
-    renderQsoBar();
-  }
+  if (ui.screen === 'operate') repaint('transcript', 'qsoBar');
 }
 
 /* ---------------------------------------------------------------- */
@@ -395,8 +383,8 @@ export function keyerStopSend() {
   }
   if (result.stopping) {
     keyerRender();
-    if (ui.screen === 'operate') renderTranscript();
+    if (ui.screen === 'operate') repaint('transcript');
   }
-  focusInput();
+  focusOn('input');
   return result.stopping;
 }

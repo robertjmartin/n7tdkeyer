@@ -5,7 +5,7 @@ import { isValidRef, normalizeReport, parseRefs } from './domain/parse.js';
 import { exportSession } from './sessions.js';
 import { updateQso } from './app/actions/log.js';
 import { deleteQso as deleteQsoAction } from './app/actions/qso.js';
-import { setEditQso, setExportAnyway } from './app/actions/ui.js';
+import { repaint, setEditQso, setExportAnyway } from './app/actions/ui.js';
 import { dispatch } from './app/store.js';
 import { db, save, toast, ui } from './state.js';
 import { esc, fmtDuration, fmtStarted, nowIso } from './domain/format.js';
@@ -163,7 +163,7 @@ export function saveQsoEdit(form) {
   setEditQso(null);
   setExportAnyway(false);
   save();
-  renderLog();
+  repaint('log');
   toast('QSO updated.');
 }
 
@@ -177,7 +177,7 @@ export function exportActiveAdif() {
   var lint = lintRefs(session, sessionQsos(session.id));
   if (lint.length && !ui.exportAnyway) {
     setExportAnyway(true);
-    renderLog();
+    repaint('log');
     toast('Ref check needs a look — press “Export anyway”.');
     return;
   }

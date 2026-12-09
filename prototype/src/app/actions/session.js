@@ -5,6 +5,8 @@
  * That reset lives here once, so the two entry points cannot drift.
  */
 
+import { clone } from '../../domain/format.js';
+import { recordChange } from '../changes.js';
 import { dispatch } from '../store.js';
 
 const VIEW_RESET = {
@@ -22,6 +24,7 @@ function resetView(state) {
 }
 
 export function startSession(record, myCall) {
+  recordChange({ type: 'session.started', record: clone(record), myCall: myCall });
   dispatch(function (state) {
     state.log.sessions.push(record);
     state.log.settings.myCall = myCall;
@@ -31,6 +34,7 @@ export function startSession(record, myCall) {
 }
 
 export function enterSession(id) {
+  recordChange({ type: 'session.entered', id: id });
   dispatch(function (state) {
     state.log.activeSessionId = id;
     resetView(state);
@@ -38,6 +42,7 @@ export function enterSession(id) {
 }
 
 export function deleteSessionRecord(id, now) {
+  recordChange({ type: 'session.deleted', id: id, now: now });
   dispatch(function (state) {
     var session = null;
     for (var i = 0; i < state.log.sessions.length; i++) {

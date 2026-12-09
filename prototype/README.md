@@ -16,7 +16,7 @@ npm run dev      # http://127.0.0.1:8137/
 as they are. The app is never opened as a `file://` page: IndexedDB (the local
 log store) is restricted on `file://` origins in most browsers.
 
-`npm run build` writes a static, tree-shaken bundle to `dist/` (about 32 kB
+`npm run build` writes a static, tree-shaken bundle to `dist/` (about 37 kB
 gzipped) that runs from any static server. `main.js` boots the app and is the
 only module the page loads by name.
 
@@ -24,10 +24,14 @@ only module the page loads by name.
 src/
   main.js          entry: boots, and exposes the handle the tests use
   app.js           screens and boot
-  app/store.js     state slices, dispatch, subscribe; one writer per transition
-  app/actions/*.js the only modules that write state (ui, log, session, status)
-  app/effects.js   what an action asks the shell to do (render/toast/focus/save)
-  ui/shell/effects.js  the executor: turns those effects into work
+  app/store.js     state slices, dispatch, subscribe, revision; one writer per transition
+  app/actions/*.js the only modules that write state (ui, log, line, qso, session, status)
+  app/effects.js   what an action asks the shell to do (render/toast/focus/restore/save)
+  app/changes.js   the change journal every write records, and its replay reducer
+  app/selectors.js every read the screens need; the index's public face
+  app/session-index.js  per-revision lookups: byId, positions, session lines, opener
+  ui/shell/render.js   the one effect consumer and render map
+  ui/shell/focus.js    focus policy: input, line pane, restore a control
   state.js         live slices, persistence, theme, repository handle
   repository.js    IndexedDB log store with diff-and-commit
   serial.js        the Keyer transport seam and its frame codec
@@ -36,8 +40,8 @@ src/
   platform/keyer/client.js    connection, send queue, paddle timing, mute
   app/keyer-link.js           the client's events applied to the log
   ui/components/tx-ink.js     the transcript's TX ink
-  parse.js         calls, refs, reports, grid, derivation
-  export.js        ADIF, transcript sidecar, ref lint
+  domain/parse.js  calls, refs, reports, grid, derivation
+  domain/export/   ADIF, transcript sidecar, ref lint
   audio.js         audio state: recording and playback wired to the log
   platform/audio/audio-repository.js  takes and chunks in their own database
   platform/audio/recorder.js  getUserMedia, MediaRecorder, chunks, takes
@@ -49,7 +53,7 @@ src/
   ui/shell/bind.js            the one entry that binds events at boot
   ui/shell/keyboard.js        the global key map (Alt+1…5, Ctrl+M, arrows)
   ui/screens/*/bind.js        each screen's own controls
-  util.js          formatting, escaping, downloads
+  domain/format.js            formatting, escaping, ids, clone
 ```
 
 ## Behaviour tests

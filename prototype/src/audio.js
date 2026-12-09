@@ -1,9 +1,7 @@
 import { activeSession, sessionLines } from './app/selectors.js';
 import { dateFromIso, sanitizeFilePart } from './domain/export/index.js';
-import { focusLinePane, renderLinePane, selectLine, selectedLine } from './linepane.js';
-import { renderLog } from './log.js';
-import { renderStation } from './operate.js';
-import { source } from './domain/parse.js';
+import { selectLine, selectedLine } from './linepane.js';
+import { focusOn, repaint } from './app/actions/ui.js';
 import { setLineAudio } from './app/actions/log.js';
 import { setCorrecting, setCursorLine, setDeleteArm, setRxAudioFrom } from './app/actions/ui.js';
 import { registerSlice } from './app/store.js';
@@ -13,14 +11,14 @@ import { audioDeleteTakeRows, audioSweepOrphans, audioTakeBlob, audioTakesForSes
 import { Devices } from './platform/audio/devices.js';
 import { Player } from './platform/audio/player.js';
 import { Recorder } from './platform/audio/recorder.js';
-import { audioChipHtml, audioFactsText, audioUpdateChip, renderAudioSettings, renderPlaybackBar } from './ui/audio-panel.js';
+import { audioChipHtml, audioFactsText, audioUpdateChip } from './ui/audio-panel.js';
 
-/* The surfaces live in ui/audio-panel.js; the screens still reach them through
- * this module, which owns the audio state. */
-export { audioChipHtml, audioFactsText, renderAudioSettings, renderPlaybackBar };
-import { noticeLine, renderTranscript } from './transcript.js';
+/* The surfaces live in ui/audio-panel.js; the chip and the facts line are
+ * built here because the screens pass the audio state to them. */
+export { audioChipHtml, audioFactsText };
+import { noticeLine } from './transcript.js';
 import { fmtTime, nowIso } from './domain/format.js';
-import { $, downloadBlob } from './ui/dom.js';
+import { downloadBlob } from './ui/dom.js';
 
 /* N7TD Logger — prototype session audio.
  * Recording in takes, chunk storage, spans, padded playback, QSO clips and
@@ -138,7 +136,7 @@ function onTakeFinished(event) {
 
 function onDevices(event) {
   if (event.type === 'permission') {
-    if (ui.screen === 'settings') renderAudioSettings();
+    if (ui.screen === 'settings') repaint('audioSettings');
     return;
   }
   if (event.type === 'permission-denied') { toast('Microphone permission refused.'); return; }
@@ -151,9 +149,9 @@ function onDevices(event) {
 }
 
 function onPlayer() {
-  if (ui.screen === 'operate') renderPlaybackBar();
-  else if (ui.screen === 'settings') renderAudioSettings();
-  else if (ui.screen === 'log') renderLog();
+  if (ui.screen === 'operate') repaint('playbackBar');
+  else if (ui.screen === 'settings') repaint('audioSettings');
+  else if (ui.screen === 'log') repaint('log');
 }
 
 /* ---------------------------------------------------------------- */
@@ -413,7 +411,7 @@ export function audioPlayParts(parts, label, mode) {
 export function audioStop() {
   var wasPlaying = !!player.playing();
   player.stop();
-  if (!wasPlaying) renderPlaybackBar();
+  if (!wasPlaying) repaint('playbackBar');
   else renderAudioSurfaces();
 }
 
@@ -430,7 +428,7 @@ export function audioPlayQso(qso) {
 
 export function audioSetCursor(lineId) {
   setCursorLine(lineId);
-  if (ui.screen === 'operate') renderTranscript();
+  if (ui.screen === 'operate') repaint('transcriptSelection');
 }
 
 export function audioReviewMove(delta) {
@@ -488,8 +486,8 @@ export function audioCorrect() {
   setCorrecting(line.id);
   audioSetCursor(line.id);
   selectLine(line.id);
-  renderLinePane(true);
-  focusLinePane();
+  repaint('linePane');
+  focusOn('linePane');
 }
 
 export function audioReplaySelected() {
@@ -516,12 +514,9 @@ export function toggleAudio() {
 }
 
 export function renderAudioSurfaces() {
-  if (ui.screen === 'operate') {
-    renderStation();
-    renderPlaybackBar();
-  }
-  if (ui.screen === 'settings') renderAudioSettings();
-  if (ui.screen === 'log') renderLog();
+  if (ui.screen === 'operate') repaint('station', 'playbackBar');
+  if (ui.screen === 'settings') repaint('audioSettings');
+  if (ui.screen === 'log') repaint('log');
 }
 
 /* ---------------------------------------------------------------- */
@@ -546,7 +541,7 @@ export function audioDeleteTake(id) {
   audioDeleteTakeRows(take).then(function () {
     return audioHydrate();
   }).then(function () {
-    renderAudioSettings();
+    repaint('audioSettings');
     toast('Take deleted.');
   });
 }

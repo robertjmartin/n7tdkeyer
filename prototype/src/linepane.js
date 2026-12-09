@@ -1,16 +1,15 @@
-import { activeSession, findLineById, lineIndexOf, previousQsoFor, sessionLines } from './app/selectors.js';
+import { activeSession, findLineById, isOpener, lineIndexOf, openQso, previousQsoFor, sessionLines } from './app/selectors.js';
 import { lineHasAudio } from './audio.js';
 import { sendText } from './composer.js';
-import { keyer, keyerConnected, keyerMuteTyping } from './app/keyer-link.js';
+import { keyer, keyerConnected } from './app/keyer-link.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
-import { focusInput, renderOperate } from './operate.js';
 import { extractCall } from './domain/parse.js';
 import { correctLine as correctLineAction, deleteLine as deleteLineAction } from './app/actions/line.js';
 import { insertLine, removeLine, removeLines, updateLine } from './app/actions/log.js';
-import { clearOpenQso, closeReview, openQsoFor, openReview, selectForReview, setFollow, setPaneLine, setPaneStarted } from './app/actions/ui.js';
+import { clearOpenQso, closeReview, focusOn, openQsoFor, openReview, repaint, selectForReview, setFollow, setPaneLine, setPaneStarted } from './app/actions/ui.js';
 import { dispatch } from './app/store.js';
 import { db, save, toast, ui } from './state.js';
-import { correctionRoot, renderTranscript } from './transcript.js';
+import { correctionRoot } from './transcript.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
@@ -52,12 +51,14 @@ export function selectLine(id) {
   if (!session) return;
   var line = findLineById(id);
   if (!line || line.sessionId !== session.id) return;
-  if (pruneEmptyNotes(id)) save();
+  var pruned = pruneEmptyNotes(id);
+  if (pruned) save();
   if (ui.selectedLineId !== id) openReview(id);
   else selectForReview(id);
   setFollow(false);
-  renderTranscript();
-  renderLinePane(true);
+  /* A selection move repaints the pane and the changed rows; only a pruned
+   * note changes the window itself. */
+  repaint(pruned ? 'transcript' : 'transcriptSelection', 'linePane');
   scrollSelectedIntoView();
 }
 
@@ -75,13 +76,13 @@ export function stepSelection(delta) {
   if (current === -1) {
     if (delta > 0) return;
     selectLine(lines[lines.length - 1].id);
-    focusLinePane();
+    focusOn('linePane');
     return;
   }
   var next = Math.min(lines.length - 1, Math.max(0, current + delta));
   if (next !== current) {
     selectLine(lines[next].id);
-    focusLinePane();
+    focusOn('linePane');
     return;
   }
   /* Past the ends: the top holds, the bottom hands the keyboard back to the
@@ -90,38 +91,15 @@ export function stepSelection(delta) {
     clearLineSelection();
     return;
   }
-  focusLinePane();
-}
-
-/* Keyboard first: moving the selection puts the caret straight into the pane,
- * so the line can be edited without reaching for a pointer. The caret always
- * lands at the end of the line — ready to append, and the same position no
- * matter which arrow brought you here. */
-export function focusLinePane() {
-  keyerMuteTyping();
-  var textarea = $('#lineText');
-  if (textarea) {
-    textarea.focus({ preventScroll: true });
-    var caret = textarea.value.length;
-    try { textarea.setSelectionRange(caret, caret); } catch (err) { /* ignore */ }
-    return true;
-  }
-  /* Read-only (TX) pane: keep focus inside the pane on its first action. */
-  var pane = $('#linePane');
-  var button = pane ? pane.querySelector('[data-action]') : null;
-  if (button) {
-    button.focus({ preventScroll: true });
-    return true;
-  }
-  return false;
+  focusOn('linePane');
 }
 
 export function clearLineSelection() {
-  if (pruneEmptyNotes(null)) save();
+  var pruned = pruneEmptyNotes(null);
+  if (pruned) save();
   closeReview();
-  renderLinePane(true);
-  renderTranscript();
-  focusInput();
+  repaint(pruned ? 'transcript' : 'transcriptSelection', 'linePane');
+  focusOn('input');
 }
 
 export function scrollSelectedIntoView() {
@@ -163,14 +141,13 @@ export function renderLinePane(force) {
   }
   var isLatest = index === lines.length - 1;
   var dir = String(line.dir || '').toUpperCase();
-  var isOpenOpener = !!(ui.openQso && ui.openQso.openerId === line.id);
-  var isOpener = !!(line.opener || isOpenOpener);
-  var addQso = (!line.qsoId && !isOpener && index > 0) ? previousQsoFor(lines, index) : null;
-  var dropQso = !!(line.qsoId && !isOpener && isLastOfQso(lines, index));
-  var asOpener = line.dir === 'rx' && !isOpener && !line.qsoId;
+  var opener = isOpener(line);
+  var addQso = (!line.qsoId && !opener && index > 0) ? previousQsoFor(lines, index) : null;
+  var dropQso = !!(line.qsoId && !opener && isLastOfQso(lines, index));
+  var asOpener = line.dir === 'rx' && !opener && !line.qsoId;
 
   var meta = [line.src || 'typed'];
-  if (isOpener) meta.push('QSO opener');
+  if (opener) meta.push('QSO opener');
   else if (line.qsoId) meta.push('in QSO');
   if (line.revises) meta.push('corrected');
   var correcting = ui.correctingId === line.id;
@@ -277,9 +254,8 @@ export function saveLineEdit(applyToQso) {
   fields.editedAt = nowIso();
   updateLine(line.id, fields);
   save();
-  renderTranscript();
-  renderLinePane(true);
-  focusLinePane();
+  repaint('transcript', 'linePane');
+  focusOn('linePane');
   toast('Line updated.');
 }
 
@@ -319,11 +295,11 @@ export function convertSelectedToTx() {
 
   /* The RX line is replaced by the TX line the Keyer is now sending. */
   removeLine(line.id);
-  if (ui.openQso && ui.openQso.openerId === line.id) clearOpenQso();
+  if (openQso() && openQso().openerId === line.id) clearOpenQso();
   closeReview();
   save();
-  renderOperate();
-  focusInput();
+  repaint('operate');
+  focusOn('input');
   toast('Converted to TX — sending.');
 }
 
@@ -353,7 +329,7 @@ export function insertNoteAfterSelected() {
   setFollow(false);
   save();
   selectLine(note.id);
-  focusLinePane();
+  focusOn('linePane');
 }
 
 export function addSelectedToPreviousQso() {
@@ -374,8 +350,7 @@ export function addSelectedToPreviousQso() {
   }
   updateLine(line.id, { qsoId: qso.id });
   save();
-  renderTranscript();
-  renderLinePane(true);
+  repaint('transcript', 'linePane');
   scrollSelectedIntoView();
   toast('Added to QSO ' + (qso.call || '') + '.');
 }
@@ -387,7 +362,7 @@ export function removeSelectedFromQso() {
   if (!session || !line.qsoId) return;
   var lines = sessionLines(session.id);
   var at = lineIndexOf(lines, line);
-  if (line.opener) {
+  if (isOpener(line)) {
     toast('The QSO opening line stays with its QSO.');
     return;
   }
@@ -397,8 +372,7 @@ export function removeSelectedFromQso() {
   }
   updateLine(line.id, { qsoId: null });
   save();
-  renderTranscript();
-  renderLinePane(true);
+  repaint('transcript', 'linePane');
   toast('Removed from the QSO.');
 }
 
@@ -411,7 +385,7 @@ export function convertSelectedToQsoStart() {
     toast('Only RX lines can start a QSO.');
     return;
   }
-  if (line.opener || (ui.openQso && ui.openQso.openerId === line.id)) {
+  if (isOpener(line)) {
     toast('The line already starts a QSO.');
     return;
   }
@@ -419,7 +393,7 @@ export function convertSelectedToQsoStart() {
     toast('Remove the line from its QSO first.');
     return;
   }
-  if (ui.openQso) {
+  if (openQso()) {
     toast('Log the open QSO before starting another.');
     return;
   }
@@ -428,12 +402,12 @@ export function convertSelectedToQsoStart() {
     toast('No callsign found — the line cannot start a QSO.');
     return;
   }
-  openQsoFor(line.id, call);
+  openQsoFor(line.id);
   selectForReview(null);
   setPaneLine(null);
   setFollow(true);
   save();
-  renderOperate();
-  focusInput();
+  repaint('operate');
+  focusOn('input');
   toast('QSO ' + call + ' started — Ctrl+Enter logs it.');
 }

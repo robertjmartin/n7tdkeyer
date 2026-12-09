@@ -1,4 +1,5 @@
-import { activeSession, findLineById, sessionLines } from './app/selectors.js';
+import { activeSession, findLineById, isOpener, openQso, sessionLines } from './app/selectors.js';
+import { repaint } from './app/actions/ui.js';
 import { audioRxSpan, lineHasAudio } from './audio.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
 import { resetPill } from './operate.js';
@@ -37,7 +38,7 @@ export function noticeLine(text) {
   };
   addLine(line);
   save();
-  if (ui.screen === 'operate') renderTranscript();
+  if (ui.screen === 'operate') repaint('transcript');
   return line;
 }
 
@@ -87,16 +88,17 @@ export function renderTranscript() {
   var all = sessionLines(session.id);
   var visible = all.slice(-400);
   var offset = all.length - visible.length;
+  var open = openQso();
   var openOpenerIndex = -1;
-  if (ui.openQso) {
+  if (open) {
     for (var oi = 0; oi < all.length; oi++) {
-      if (all[oi].id === ui.openQso.openerId) { openOpenerIndex = oi; break; }
+      if (all[oi].id === open.openerId) { openOpenerIndex = oi; break; }
     }
   }
   var groups = visible.map(function (line, i) {
     if (line.qsoId) return 'qso:' + line.qsoId;
-    if (ui.openQso && openOpenerIndex >= 0 && offset + i >= openOpenerIndex) {
-      return 'open:' + ui.openQso.openerId;
+    if (open && openOpenerIndex >= 0 && offset + i >= openOpenerIndex) {
+      return 'open:' + open.openerId;
     }
     return null;
   });
@@ -118,7 +120,7 @@ export function renderTranscript() {
 
   visible.forEach(function (line, i) {
     var li = document.createElement('li');
-    var opener = line.opener || (ui.openQso && ui.openQso.openerId === line.id);
+    var opener = isOpener(line);
     var group = groups[i];
     li.className = 'line dir-' + line.dir;
     li.dataset.lineId = line.id;
@@ -175,6 +177,17 @@ export function renderTranscript() {
   }
 
   announceNewest(session.id, visible);
+}
+
+/* A selection move changes two rows, not the window: repaint the classes in
+ * place so review-mode arrows never rebuild the list. */
+export function renderTranscriptSelection() {
+  var list = $('#transcript');
+  if (!list) return;
+  Array.prototype.forEach.call(list.querySelectorAll('.line'), function (li) {
+    li.classList.toggle('is-selected', li.dataset.lineId === ui.selectedLineId);
+    li.classList.toggle('is-cursor', li.dataset.lineId === ui.cursorLineId);
+  });
 }
 
 /* Entering a session is not news, so the region is primed silently; after

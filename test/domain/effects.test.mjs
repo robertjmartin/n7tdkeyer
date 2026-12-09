@@ -73,7 +73,7 @@ test('a commit adds the line and asks for the transcript', () => {
   assert.equal(state.log.lines.length, 1);
   assert.equal(state.ui.rxStartedAt, null);
   assert.deepEqual(types(effects), ['render', 'persist']);
-  assert.deepEqual(effects[0].containers, ['transcript', 'banner', 'qsoBar']);
+  assert.deepEqual(effects[0].containers, ['transcript', 'qsoBar']);
 });
 
 test('logging a QSO links its lines, writes the notice and asks for focus', () => {
@@ -81,7 +81,7 @@ test('logging a QSO links its lines, writes the notice and asks for focus', () =
   const opener = line();
   const reply = line({ id: 'line-2', qsoId: null, text: 'TU 73' });
   state.log.lines.push(opener, reply);
-  state.ui.openQso = { openerId: opener.id, call: 'K1ABC' };
+  state.ui.openQso = { openerId: opener.id };
 
   const effects = qsos.logQso(state);
   const qso = state.log.qsos[0];
@@ -89,7 +89,6 @@ test('logging a QSO links its lines, writes the notice and asks for focus', () =
   assert.equal(qso.call, 'K1ABC');
   assert.equal(opener.qsoId, qso.id);
   assert.equal(reply.qsoId, qso.id);
-  assert.equal(opener.opener, true);
   assert.equal(state.ui.openQso, null);
   assert.equal(state.log.lines.some((item) => item.dir === 'notice' && item.text === 'QSO logged · K1ABC'), true);
   assert.deepEqual(types(effects), ['render', 'focus', 'toast', 'persist']);

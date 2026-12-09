@@ -1,5 +1,6 @@
 import { USB_PORT, keyer, keyerLabel, keyerWrite } from './app/keyer-link.js';
 import { addDiag } from './app/actions/log.js';
+import { repaint } from './app/actions/ui.js';
 import { db, save, status, ui } from './state.js';
 import { esc, fmtTime, nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -11,7 +12,7 @@ import { $ } from './ui/dom.js';
 export function diag(dir, text) {
   addDiag({ ts: nowIso(), dir: dir, text: text });
   save();
-  if (ui.screen === 'diagnostics') renderDiagnostics();
+  if (ui.screen === 'diagnostics') repaint('diagnostics');
 }
 
 /* Whether the browser promised to keep the log when storage runs low. */

@@ -1,11 +1,11 @@
 import { activeSession } from '../../../app/selectors.js';
 import { COLOR_KEYS, DEFAULT_SETTINGS, safeColor } from '../../../domain/model.js';
-import { audioDeleteSessionAudio, audioDeleteTake, audioEndTake, audioRequestPermission, audioState, audioTest, renderAudioSettings } from '../../../audio.js';
+import { audioDeleteSessionAudio, audioDeleteTake, audioEndTake, audioRequestPermission, audioState, audioTest } from '../../../audio.js';
 import { stopSend } from '../../../composer.js';
 import { USB_PORT, keyerConnect, keyerDisconnect, keyerSetting } from '../../../app/keyer-link.js';
 import { updateSettings } from '../../../app/actions/log.js';
-import { setDeleteArm } from '../../../app/actions/ui.js';
-import { farnsworthLabel, renderSettings } from '../../../settings.js';
+import { repaint, setDeleteArm } from '../../../app/actions/ui.js';
+import { farnsworthLabel } from '../../../settings.js';
 import { applyTheme, db, save, toast, ui } from '../../../state.js';
 import { $ } from '../../dom.js';
 
@@ -39,18 +39,18 @@ export function bindSettingsControls() {
     updateSettings({ keyerPort: picked });
     save();
     keyerConnect();
-    renderSettings();
+    repaint('settings');
   });
   $('#sModeA').addEventListener('click', function () {
     updateSettings({ iambic: 'A' });
     save();
-    renderSettings();
+    repaint('settings');
     keyerSetting('MODE A');
   });
   $('#sModeB').addEventListener('click', function () {
     updateSettings({ iambic: 'B' });
     save();
-    renderSettings();
+    repaint('settings');
     keyerSetting('MODE B');
   });
   $('#sWpm').addEventListener('input', function (ev) {
@@ -90,7 +90,7 @@ export function bindSettingsControls() {
       colors[key] = safeColor(input.value, DEFAULT_SETTINGS[key]);
       updateSettings(colors);
       applyTheme();
-      renderSettings();
+      repaint('settings');
       save();
     });
   });
@@ -100,7 +100,7 @@ export function bindSettingsControls() {
     COLOR_KEYS.forEach(function (key) { defaults[key] = DEFAULT_SETTINGS[key]; });
     updateSettings(defaults);
     applyTheme();
-    renderSettings();
+    repaint('settings');
     save();
     toast('Transcript colours reset.');
   });
@@ -108,7 +108,7 @@ export function bindSettingsControls() {
     updateSettings({ recordAudio: ev.target.checked });
     save();
     if (!db.settings.recordAudio && audioState.status === 'recording') audioEndTake('manual');
-    renderAudioSettings();
+    repaint('audioSettings');
   });
   $('#sAudioInput').addEventListener('change', function (ev) {
     updateSettings({ audioInput: ev.target.value });
@@ -119,7 +119,7 @@ export function bindSettingsControls() {
   $('#sPad').addEventListener('input', function (ev) {
     updateSettings({ linePadding: Number(ev.target.value) });
     save();
-    renderAudioSettings();
+    repaint('audioSettings');
   });
   $('#btnAudioTest').addEventListener('click', audioTest);
   $('#btnAudioDeleteAll').addEventListener('click', function () {
@@ -134,7 +134,7 @@ export function bindSettingsControls() {
       return;
     }
     setDeleteArm({ id: 'audio:' + session.id, at: now });
-    renderAudioSettings();
+    repaint('audioSettings');
     toast('Press again to delete this session\u2019s audio.');
   });
   $('#takeList').addEventListener('click', function (ev) {

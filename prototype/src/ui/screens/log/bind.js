@@ -1,8 +1,8 @@
 import { activeSession, liveQso } from '../../../app/selectors.js';
 import { audioPlayQso } from '../../../audio.js';
-import { deleteQso, exportActiveAdif, renderLogTable, saveQsoEdit } from '../../../log.js';
+import { deleteQso, exportActiveAdif, saveQsoEdit } from '../../../log.js';
 import { exportSession } from '../../../sessions.js';
-import { setEditQso, setExportAnyway } from '../../../app/actions/ui.js';
+import { focusControl, repaint, setEditQso, setExportAnyway } from '../../../app/actions/ui.js';
 import { ui } from '../../../state.js';
 import { $ } from '../../dom.js';
 
@@ -11,7 +11,7 @@ import { $ } from '../../dom.js';
 
 export function bindLog() {
   $('#logSearch').addEventListener('input', function () {
-    renderLogTable();
+    repaint('logTable');
   });
   $('#btnExportAdif').addEventListener('click', exportActiveAdif);
   $('#btnExportJson').addEventListener('click', function () {
@@ -32,15 +32,12 @@ export function bindLog() {
     }
     if (action === 'edit-qso') {
       setEditQso(button.dataset.id);
-      renderLogTable();
-      setTimeout(function () {
-        var input = $('.edit-form input[name="call"]');
-        if (input) input.focus();
-      }, 0);
+      repaint('logTable');
+      focusControl('.edit-form input[name="call"]');
     }
     if (action === 'cancel-edit') {
       setEditQso(null);
-      renderLogTable();
+      repaint('logTable');
     }
     if (action === 'delete-qso') deleteQso(button.dataset.id);
     if (action === 'play-qso') {
@@ -58,7 +55,7 @@ export function bindLog() {
     if (ev.key === 'Escape' && ev.target.closest('form[data-edit-id]')) {
       ev.preventDefault();
       setEditQso(null);
-      renderLogTable();
+      repaint('logTable');
     }
   });
 }

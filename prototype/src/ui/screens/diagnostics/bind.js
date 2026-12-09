@@ -1,6 +1,7 @@
 import { toggleKeyer } from '../../../composer.js';
-import { handleDiagCommand, renderDiagnostics } from '../../../diagnostics.js';
+import { handleDiagCommand } from '../../../diagnostics.js';
 import { clearDiag } from '../../../app/actions/log.js';
+import { repaint } from '../../../app/actions/ui.js';
 import { save } from '../../../state.js';
 import { $ } from '../../dom.js';
 
@@ -19,6 +20,6 @@ export function bindDiagnostics() {
   $('#btnDiagClear').addEventListener('click', function () {
     clearDiag();
     save();
-    renderDiagnostics();
+    repaint('diagnostics');
   });
 }

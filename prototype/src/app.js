@@ -7,13 +7,11 @@ import { normalizeDb } from './domain/model.js';
  * Screen navigation and boot. The only module that replaces the working copy,
  * and it does so through state.js's setters. */
 
-import { audioHydrate, audioRefreshDevices, audioSweep, renderAudioSettings } from './audio.js';
-import { renderDiagnostics } from './diagnostics.js';
+import { focusOn, repaint } from './app/actions/ui.js';
+import { audioHydrate, audioRefreshDevices, audioSweep } from './audio.js';
 import { bindGlobalEvents } from './ui/shell/bind.js';
-import { renderLog } from './log.js';
-import { focusInput, renderOperate } from './operate.js';
-import { renderSessions } from './sessions.js';
-import { buildMacroEditors, renderSettings } from './settings.js';
+import { paint } from './ui/shell/render.js';
+import { buildMacroEditors } from './settings.js';
 import { SCREENS, applyTheme, clearLegacyDb, db, readLegacyDb, repo, setBooted, setDb, setPersistenceReady, setStoragePersisted, toast, ui } from './state.js';
 import { $, $$ } from './ui/dom.js';
 
@@ -27,13 +25,9 @@ export function go(screen) {
     el.classList.toggle('is-on', el.dataset.screen === screen);
   });
 
-  if (screen === 'operate') renderOperate();
-  else if (screen === 'sessions') renderSessions();
-  else if (screen === 'log') renderLog();
-  else if (screen === 'settings') renderSettings();
-  else if (screen === 'diagnostics') renderDiagnostics();
+  paint([screen]);
 
-  if (screen === 'operate') setTimeout(focusInput, 0);
+  if (screen === 'operate') focusOn('input');
 }
 
 /* logger.md requires the log to be kept as persistent storage where the
@@ -45,7 +39,7 @@ export function requestPersistentStorage() {
     .then(function (already) { return already || navigator.storage.persist(); })
     .then(function (granted) {
       setStoragePersisted(!!granted);
-      if (ui.screen === 'diagnostics') renderDiagnostics();
+      if (ui.screen === 'diagnostics') repaint('diagnostics');
     })
     .catch(function () { /* the log still works without it */ });
 }
@@ -58,10 +52,9 @@ export function finishBoot() {
   buildMacroEditors();
   bindGlobalEvents();
   go(ui.screen);
-  renderSettings();
-  renderDiagnostics();
+  paint(['settings', 'diagnostics']);
   audioRefreshDevices().then(function () {
-    if (ui.screen === 'settings') renderAudioSettings();
+    if (ui.screen === 'settings') repaint('audioSettings');
   });
   audioSweep().then(function () { return audioHydrate(); });
   requestPersistentStorage();

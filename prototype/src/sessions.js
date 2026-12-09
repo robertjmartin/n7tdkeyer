@@ -1,13 +1,12 @@
-import { activeSession, exportLabel, sessionById, sessionLines, sessionQsos, sessionTitle } from './app/selectors.js';
+import { activeSession, exportLabel, openQso, sessionById, sessionLines, sessionQsos, sessionTitle } from './app/selectors.js';
 import { go } from './app.js';
 import { audioDownloadTake, audioLeaveSession, audioState } from './audio.js';
 import { buildAdif, buildTranscript } from './domain/export/index.js';
-import { renderLog } from './log.js';
 import { resetPill } from './operate.js';
 import { parseRefs, refType } from './domain/parse.js';
 import { setExport } from './app/actions/log.js';
 import { deleteSessionRecord, enterSession as recordSessionEnter, startSession as recordSessionStart } from './app/actions/session.js';
-import { setDeleteArm } from './app/actions/ui.js';
+import { repaint, setDeleteArm } from './app/actions/ui.js';
 import { db, save, toast, ui } from './state.js';
 import { esc, fmtStarted, nowIso, uid } from './domain/format.js';
 import { $, $$, download } from './ui/dom.js';
@@ -116,7 +115,7 @@ export function renderExportNudge() {
 
 export function startSession() {
   var session = activeSession();
-  if (session && ui.openQso) {
+  if (session && openQso()) {
     toast('Log the open QSO before changing sessions.');
     return;
   }
@@ -171,7 +170,7 @@ export function startSession() {
 }
 
 export function enterSession(id) {
-  if (ui.openQso) {
+  if (openQso()) {
     toast('Log the open QSO before changing sessions.');
     return;
   }
@@ -198,11 +197,11 @@ export function armDeleteSession(id) {
     return;
   }
   setDeleteArm({ id: id, at: now });
-  renderSessions();
+  repaint('sessions');
   setTimeout(function () {
     if (ui.deleteArm && ui.deleteArm.id === id) {
       setDeleteArm(null);
-      if (ui.screen === 'sessions') renderSessions();
+      if (ui.screen === 'sessions') repaint('sessions');
     }
   }, 5000);
 }
@@ -210,14 +209,14 @@ export function armDeleteSession(id) {
 export function deleteSession(id) {
   var session = sessionById(id);
   if (!session) return;
-  if (session.id === db.activeSessionId && ui.openQso) {
+  if (session.id === db.activeSessionId && openQso()) {
     toast('Log the open QSO before deleting its session.');
     return;
   }
   var now = nowIso();
   deleteSessionRecord(id, now);
   save();
-  renderSessions();
+  repaint('sessions');
   toast('Session deleted — transcript lines are kept.');
 }
 
@@ -253,7 +252,6 @@ export function exportSession(id, options) {
   }
   setExport(id, nowIso());
   save();
-  if (ui.screen === 'sessions') renderSessions();
-  if (ui.screen === 'log') renderLog();
+  if (ui.screen === 'sessions' || ui.screen === 'log') repaint(ui.screen);
   toast('Export started.');
 }

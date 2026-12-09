@@ -1,8 +1,7 @@
 import { updateMacro } from './app/actions/log.js';
+import { repaint } from './app/actions/ui.js';
 import { COLOR_KEYS } from './domain/model.js';
-import { renderAudioSettings } from './audio.js';
 import { USB_PORT, keyer } from './app/keyer-link.js';
-import { renderMacros } from './operate.js';
 import { db, save, ui } from './state.js';
 import { esc } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -33,7 +32,7 @@ export function buildMacroEditors() {
     var index = Number(input.dataset.index);
     updateMacro(activity, index, input.value);
     save();
-    if (ui.screen === 'operate') renderMacros();
+    if (ui.screen === 'operate') repaint('macros');
   });
 }
 
@@ -69,7 +68,7 @@ export function renderSettings() {
   $('#sModeA').classList.toggle('is-on', s.iambic === 'A');
   $('#sModeB').classList.toggle('is-on', s.iambic === 'B');
   $('#keyerBadge').textContent = keyerBadgeText();
-  renderAudioSettings();
+  repaint('audioSettings');
 }
 
 export function keyerBadgeText() {

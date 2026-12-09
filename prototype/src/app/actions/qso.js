@@ -5,8 +5,9 @@
  */
 
 import { deriveQso } from '../../domain/parse.js';
-import { compactTime, nowIso, uid } from '../../domain/format.js';
+import { clone, compactTime, nowIso, uid } from '../../domain/format.js';
 import { resolveLines } from '../../domain/model.js';
+import { recordChange } from '../changes.js';
 import { focus, persist, render, toast } from '../effects.js';
 
 function findLine(state, id) {
@@ -31,7 +32,7 @@ function patchUi(state, fields) {
 
 function noticeLine(state, session, text) {
   var now = nowIso();
-  state.log.lines.push({
+  var line = {
     id: uid(),
     sessionId: session.id,
     qsoId: null,
@@ -41,7 +42,9 @@ function noticeLine(state, session, text) {
     text: text,
     band: state.log.settings.band,
     freqKhz: state.log.settings.freqKhz
-  });
+  };
+  state.log.lines.push(line);
+  return line;
 }
 
 export function logQso(state) {
@@ -114,13 +117,16 @@ export function logQso(state) {
   qso.audio = spans;
   state.log.qsos.push(qso);
 
+  var lineIds = [];
   for (var j = at; j < lines.length; j++) {
     if (lines[j].dir === 'notice') continue;
     lines[j].qsoId = qso.id;
+    lineIds.push(lines[j].id);
   }
-  opener.opener = true;
+  recordChange({ type: 'qso.logged', qso: clone(qso), lineIds: lineIds });
   patchUi(state, { openQso: null, exportAnyway: false });
-  noticeLine(state, session, 'QSO logged · ' + qso.call);
+  var notice = noticeLine(state, session, 'QSO logged · ' + qso.call);
+  recordChange({ type: 'line.added', line: clone(notice) });
 
   return [render('operate'), focus('input'), toast('Logged ' + qso.call), persist()];
 }
@@ -140,5 +146,6 @@ export function deleteQso(state, id) {
   var now = nowIso();
   qso.deletedAt = now;
   qso.updatedAt = now;
+  recordChange({ type: 'qso.deleted', id: id, now: now });
   return [render('log'), toast('QSO deleted — transcript lines stay.'), persist()];
 }
