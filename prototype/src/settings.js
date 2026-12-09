@@ -3,7 +3,8 @@ import { stopSend } from './composer.js';
 import { USB_PORT, keyer, keyerConnect, keyerDisconnect, keyerSetting } from './keyerlink.js';
 import { renderMacros } from './operate.js';
 import { COLOR_KEYS, DEFAULT_SETTINGS, activeSession, applyTheme, db, safeColor, save, toast, ui } from './state.js';
-import { $, esc } from './util.js';
+import { esc } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype settings.
  * Render the controls and bind changes to state.

@@ -6,7 +6,8 @@ import { Decoder, SimulatedAdapter, WebSerialAdapter, encode } from './serial.js
 import { renderSettings } from './settings.js';
 import { activeSession, db, save, toast, ui } from './state.js';
 import { noticeLine, renderTranscript } from './transcript.js';
-import { $, esc, nowIso, uid } from './util.js';
+import { esc, nowIso, uid } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype Keyer link.
  *

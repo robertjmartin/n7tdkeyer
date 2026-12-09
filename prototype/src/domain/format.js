@@ -1,15 +1,11 @@
-/* N7TD Logger — prototype helpers.
- * DOM lookup, ids, UTC formatting, escaping and downloads. Classic
- * scripts with no build step, so these declarations are globals. */
-
-export function $(sel) { return document.querySelector(sel); }
-
-export function $$(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+/* N7TD Logger — formatting, ids and small pure helpers.
+ * Domain layer: no DOM, no storage, no timers. */
 
 export function clone(value) { return JSON.parse(JSON.stringify(value)); }
 
 export function uid() {
-  if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+  var c = globalThis.crypto;
+  if (c && c.randomUUID) return c.randomUUID();
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
 }
 
@@ -46,21 +42,6 @@ export function esc(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
-}
-
-export function downloadBlob(name, blob) {
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-}
-
-export function download(name, content, type) {
-  downloadBlob(name, new Blob([content], { type: type || 'text/plain;charset=utf-8' }));
 }
 
 export function fmtDuration(ms) {

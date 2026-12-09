@@ -9,7 +9,8 @@ import { focusInput, resetPill, updatePill } from './operate.js';
 import { armDeleteSession, enterSession, exportSession, renderExportNudge, startSession, updateRefHint } from './sessions.js';
 import { bindSettings } from './settings.js';
 import { activeSession, db, save, sessionById, ui } from './state.js';
-import { $, nowIso } from './util.js';
+import { nowIso } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype events.
  * Tabs, keyboard, screens, input and Settings.

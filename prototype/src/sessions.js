@@ -1,11 +1,12 @@
 import { go } from './app.js';
 import { audioDownloadTake, audioLeaveSession, audioState } from './audio.js';
-import { buildAdif, buildTranscript } from './export.js';
+import { buildAdif, buildTranscript } from './domain/export/index.js';
 import { renderLog } from './log.js';
 import { resetPill } from './operate.js';
-import { parseRefs, refType } from './parse.js';
+import { parseRefs, refType } from './domain/parse.js';
 import { activeSession, db, exportLabel, save, sessionById, sessionLines, sessionQsos, sessionTitle, toast, ui } from './state.js';
-import { $, $$, download, esc, fmtStarted, nowIso, uid } from './util.js';
+import { esc, fmtStarted, nowIso, uid } from './domain/format.js';
+import { $, $$, download } from './ui/dom.js';
 
 /* N7TD Logger — prototype sessions.
  * Start, enter, delete and export sessions.

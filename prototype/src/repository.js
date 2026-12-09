@@ -1,4 +1,4 @@
-import { nowIso } from './util.js';
+import { nowIso } from './domain/format.js';
 
 /* N7TD Logger — prototype repository.
  *

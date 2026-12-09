@@ -3,7 +3,8 @@ import { keyerLineInkHtml } from './keyerlink.js';
 import { findLineById } from './linepane.js';
 import { renderBanner, renderQsoBar, resetPill } from './operate.js';
 import { activeSession, db, save, sessionLines, ui } from './state.js';
-import { $, esc, fmtTime, nowIso, uid } from './util.js';
+import { esc, fmtTime, nowIso, uid } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype transcript.
  * Append a line, render the capped window, follow lateness.

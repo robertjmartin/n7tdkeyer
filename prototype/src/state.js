@@ -4,7 +4,8 @@
  * whatever it currently is, and only this module may replace it. */
 
 import { LoggerRepository } from './repository.js';
-import { $, clone, fmtStarted } from './util.js';
+import { clone, fmtStarted } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 export const LEGACY_KEY = 'n7td-logger-prototype-v1';
 export const SCREENS = ['operate', 'sessions', 'log', 'settings', 'diagnostics'];

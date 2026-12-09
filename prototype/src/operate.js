@@ -1,10 +1,11 @@
 import { audioChipHtml, renderPlaybackBar } from './audio.js';
 import { keyer, keyerChipState, keyerMuteTyping } from './keyerlink.js';
 import { renderLinePane } from './linepane.js';
-import { deriveQso, source } from './parse.js';
+import { deriveQso, source } from './domain/parse.js';
 import { MACRO_LABELS, activeSession, db, sessionLines, ui } from './state.js';
 import { pinTranscriptToLatest, renderTranscript } from './transcript.js';
-import { $, esc, fmtTime } from './util.js';
+import { esc, fmtTime } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype operate.
  * Banner, station strip, QSO bar and macros.

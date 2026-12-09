@@ -13,7 +13,7 @@ import {
   SCREENS, activeSession, applyTheme, clearLegacyDb, db, normalizeDb, readLegacyDb,
   repo, setBooted, setDb, setPersistenceReady, setStoragePersisted, toast, ui
 } from './state.js';
-import { $, $$ } from './util.js';
+import { $, $$ } from './ui/dom.js';
 
 export function go(screen) {
   if (SCREENS.indexOf(screen) === -1) return;

@@ -1,6 +1,7 @@
 import { USB_PORT, keyer, keyerLabel, keyerWrite } from './keyerlink.js';
 import { db, save, storagePersisted, ui } from './state.js';
-import { $, esc, fmtTime, nowIso } from './util.js';
+import { esc, fmtTime, nowIso } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype diagnostics.
  * The raw monitor and the Keyer hand commands.

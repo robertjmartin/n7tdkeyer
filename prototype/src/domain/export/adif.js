@@ -1,8 +1,7 @@
-import { isValidRef } from './parse.js';
-import { pad2 } from './util.js';
+/* N7TD Logger — ADIF 3.1.4 writer.
+ * Pure: a QSO and its session in, records out. Lengths are UTF-8 bytes. */
 
-/* N7TD Logger - ADIF and transcript exports.
- * Pure: ADIF 3.1.4, the transcript sidecar and the ref lint. */
+import { pad2 } from '../format.js';
 
 export function dateFromIso(iso) {
   var d = iso ? new Date(iso) : new Date();
@@ -125,34 +124,4 @@ export function buildAdif(session, qsos) {
       content: content
     };
   });
-}
-
-export function buildTranscript(session, qsos, lines) {
-  var liveQsos = (qsos || []).filter(function (q) { return !q.deletedAt; });
-  var payload = {
-    schemaVersion: 1,
-    exportedAt: new Date().toISOString(),
-    session: session,
-    qsos: liveQsos,
-    lines: lines || []
-  };
-  var firstRef = session.myRefs && session.myRefs[0] ? session.myRefs[0].ref : 'chase';
-  return {
-    name: 'n7td-' + dateFromIso(session.startedAt) + '-' + sanitizeFilePart(firstRef) + '.transcript.json',
-    content: JSON.stringify(payload, null, 2)
-  };
-}
-
-export function lintRefs(session, qsos) {
-  var out = [];
-  (session.myRefs || []).forEach(function (r) {
-    if (!isValidRef(r.ref, r.type)) out.push({ where: 'My ref', ref: r.ref, type: r.type });
-  });
-  (qsos || []).forEach(function (q) {
-    if (q.deletedAt) return;
-    (q.theirRefs || []).forEach(function (r) {
-      if (!isValidRef(r.ref, r.type)) out.push({ where: q.call || 'Their ref', ref: r.ref, type: r.type });
-    });
-  });
-  return out;
 }

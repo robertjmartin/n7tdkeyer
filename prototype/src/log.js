@@ -1,9 +1,10 @@
 import { audioFactsText, audioQsoClipMs } from './audio.js';
-import { lintRefs } from './export.js';
-import { isValidRef, normalizeReport, parseRefs } from './parse.js';
+import { lintRefs } from './domain/export/index.js';
+import { isValidRef, normalizeReport, parseRefs } from './domain/parse.js';
 import { exportSession } from './sessions.js';
 import { activeSession, db, exportLabel, save, sessionQsos, sessionTitle, toast, ui } from './state.js';
-import { $, esc, fmtDuration, fmtStarted, nowIso } from './util.js';
+import { esc, fmtDuration, fmtStarted, nowIso } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype log.
  * Summary, search, QSO edit/delete and ADIF export.

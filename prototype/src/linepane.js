@@ -2,10 +2,11 @@ import { lineHasAudio } from './audio.js';
 import { sendText } from './composer.js';
 import { keyer, keyerConnected, keyerLineInkHtml, keyerMuteTyping } from './keyerlink.js';
 import { focusInput, renderOperate } from './operate.js';
-import { deriveQso, extractCall } from './parse.js';
+import { deriveQso, extractCall } from './domain/parse.js';
 import { activeSession, db, save, sessionLines, toast, ui } from './state.js';
 import { correctionRoot, renderTranscript } from './transcript.js';
-import { $, esc, fmtTime, nowIso, uid } from './util.js';
+import { esc, fmtTime, nowIso, uid } from './domain/format.js';
+import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype line review.
  * Select a transcript line, show its details in place of the macros and
