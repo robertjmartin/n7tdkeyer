@@ -840,6 +840,19 @@ td.actions-cell .btn { padding: .24rem .45rem; font-size: .74rem; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* Announced, never seen: the transcript's one live region. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* --------------------------------- responsive ------------------------------ */
 
 @media (max-width: 900px) {

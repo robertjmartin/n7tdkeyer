@@ -4,6 +4,11 @@
 
 'use strict';
 
+/* The list is not a live region: a re-render would re-announce the whole
+ * window. One hidden status line speaks only the line that just arrived. */
+var announcedSessionId = null;
+var announcedLineId = null;
+
 /* The app speaking for itself, never traffic: no source tag, no audio span,
  * never parsed, never in a QSO, never uppercased. */
 function noticeLine(text) {
@@ -165,6 +170,26 @@ function renderTranscript() {
     list.scrollTop = previousTop;
     $('#jumpLatest').hidden = false;
   }
+
+  announceNewest(session.id, visible);
+}
+
+/* Entering a session is not news, so the region is primed silently; after
+ * that only a line that was not there before is spoken. */
+function announceNewest(sessionId, visible) {
+  var newest = visible.length ? visible[visible.length - 1] : null;
+  if (announcedSessionId !== sessionId) {
+    announcedSessionId = sessionId;
+    announcedLineId = newest ? newest.id : null;
+    return;
+  }
+  if (!newest || newest.id === announcedLineId) return;
+  announcedLineId = newest.id;
+  var live = $('#liveRegion');
+  if (!live) return;
+  live.textContent = newest.dir === 'notice'
+    ? newest.text
+    : newest.dir.toUpperCase() + ' ' + newest.text;
 }
 
 function pinTranscriptToLatest() {

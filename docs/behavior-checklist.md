@@ -133,26 +133,21 @@ hand before a phase is called done.
 | `normalizeDb` is idempotent and clamps out-of-range settings | `state.test.js` |
 | A correction chain resolves to the newest record, deterministically | `state.test.js` |
 
-## Known defects, locked so they cannot change unnoticed
+## Fixed after the safety net
 
-These are real problems in the prototype. They are recorded here and pinned by
-a test where possible, so a refactor does not "fix" them by accident and a fix
-is a deliberate, reviewed change.
+Each of these was a real defect the review found. The test named is what keeps
+it fixed.
 
-1. **Correction save leaves the selection on the superseded record.** The
-   transcript shows the new record, but the pane keeps the old text and the row
-   loses its highlight. Pinned in `keyboard.spec.js › saving an edit`. Fix in
-   W2.4.
-2. **`save()` hands the live `db` to the repository**, which hashes it later, so
-   a mutation during a flush can change the snapshot being written. Fix in W2.6.
-3. **The transcript `<ol>` is `aria-live="polite"`**, so a re-render re-announces
-   up to 400 lines. Fix in W2.5.
-4. **Notice lines are stored as English text**, which freezes the log's language.
-   Fix in W3.6.
-5. **`navigator.storage.persist()` is never called**, though `logger.md` requires
-   it. Fix in W6.3.
-6. **No favicon**, so every load logs a 404. Cosmetic; filtered in the UI suite
-   by exact URL, not by message.
-7. **Nothing flushes the repository on `pagehide`.** `save()` is asynchronous,
-   so a reload or a closed tab immediately after an action can outrun the write.
-   The reload test waits for `repo.flush()` for this reason. Fix in W6.1.
+| Defect | Fix | Pinned by |
+| --- | --- | --- |
+| Saving a correction left the selection on the superseded record, so the pane showed the old text and the row lost its highlight | The selection moves to the new record | `keyboard.spec.js › saving an edit` |
+| `save()` handed the live `db` to the repository, which hashes it later, so a mutation during a flush could change what was written | `save()` persists a snapshot | `persistence.spec.js › a save writes a snapshot` |
+| Nothing drained the repository on the way out, so a reload could outrun a queued write | `pagehide` flushes, and `flush()` drains a queued snapshot | `persistence.spec.js › pagehide` |
+| The transcript `<ol>` was `aria-live="polite"`, so every re-render re-announced up to 400 lines | The list is silent; one hidden status line speaks only the newest line | `a11y.spec.js` |
+| `navigator.storage.persist()` was never called, though `logger.md` requires it | Asked once per boot, reported in Diagnostics | `boot.spec.js › storage` |
+| No favicon, so every load logged a 404 | An empty `data:` icon | the UI suite runs with no console filter |
+
+## Known defects, still open
+
+1. **Notice lines are stored as English text**, which freezes the log's
+   language. Fix in W3.6.

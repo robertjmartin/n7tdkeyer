@@ -11,6 +11,12 @@ function diag(dir, text) {
   if (ui.screen === 'diagnostics') renderDiagnostics();
 }
 
+/* Whether the browser promised to keep the log when storage runs low. */
+function storageLabel() {
+  if (storagePersisted === null) return 'storage unknown';
+  return storagePersisted ? 'storage persistent' : 'storage best-effort';
+}
+
 function renderDiagnostics() {
   var log = $('#diagLog');
   if (!log) return;
@@ -21,7 +27,7 @@ function renderDiagnostics() {
       : (s.keyerPort ? 'Simulated · ' + s.keyerPort : 'no port'));
   var state = keyerLabel() + (keyer.note ? ' — ' + keyer.note : '');
   $('#diagMeta').textContent = port + ' · 19200 8N1 · ' + s.wpm + ' WPM · mode ' + s.iambic +
-    ' · ' + state + ' · ' + (ui.sending ? 'sending' : 'idle');
+    ' · ' + state + ' · ' + (ui.sending ? 'sending' : 'idle') + ' · ' + storageLabel();
   $('#btnConnect').textContent = keyer.adapter ? 'Disconnect' : 'Connect';
 
   log.innerHTML = db.diag.map(function (line) {

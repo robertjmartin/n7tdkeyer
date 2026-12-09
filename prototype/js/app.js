@@ -23,6 +23,22 @@ function go(screen) {
   if (screen === 'operate') setTimeout(focusInput, 0);
 }
 
+/* logger.md requires the log to be kept as persistent storage where the
+ * browser allows it. Ask once per boot and report the answer in Diagnostics;
+ * a refusal is not an error, the log still works. */
+var storagePersisted = null;
+
+function requestPersistentStorage() {
+  if (!navigator.storage || !navigator.storage.persist) return;
+  navigator.storage.persisted()
+    .then(function (already) { return already || navigator.storage.persist(); })
+    .then(function (granted) {
+      storagePersisted = !!granted;
+      if (ui.screen === 'diagnostics') renderDiagnostics();
+    })
+    .catch(function () { /* the log still works without it */ });
+}
+
 function finishBoot() {
   applyTheme();
   if (!activeSession()) db.activeSessionId = null;
@@ -37,6 +53,7 @@ function finishBoot() {
     if (ui.screen === 'settings') renderAudioSettings();
   });
   audioSweep().then(function () { return audioHydrate(); });
+  requestPersistentStorage();
   var status = $('#bootStatus');
   if (status) status.remove();
   document.documentElement.dataset.loggerReady = '1';

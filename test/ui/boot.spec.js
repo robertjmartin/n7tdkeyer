@@ -41,6 +41,12 @@ test('my call is required before a session starts', async ({ page }) => {
   await expect(page.locator('#screen-sessions')).toHaveClass(/is-on/);
 });
 
+test('Diagnostics reports the storage persistence answer', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#tabs [data-screen="diagnostics"]').click();
+  await expect(page.locator('#diagMeta')).toContainText(/storage (persistent|best-effort)/);
+});
+
 test('Operate shows a gate and offers the way back with no session', async ({ page }) => {
   await openApp(page);
   await page.locator('#tabs [data-screen="operate"]').click();

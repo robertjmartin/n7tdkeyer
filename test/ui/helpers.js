@@ -15,9 +15,6 @@ function collectErrors(page) {
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
     const url = (msg.location() && msg.location().url) || '';
-    /* The prototype ships no favicon, so the browser's automatic request
-     * 404s on every load. That is the only tolerated console error. */
-    if (url.endsWith('/favicon.ico')) return;
     errors.push('console: ' + msg.text() + ' @ ' + url);
   });
   return errors;
