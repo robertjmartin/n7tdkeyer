@@ -1,9 +1,10 @@
 import { activeSession, findLineById, sessionLines } from './app/selectors.js';
 import { audioRxSpan, lineHasAudio } from './audio.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
-import { renderBanner, renderQsoBar, resetPill } from './operate.js';
+import { resetPill } from './operate.js';
+import { commitLine as commitLineAction } from './app/actions/line.js';
 import { addLine } from './app/actions/log.js';
-import { clearRxStarted } from './app/actions/ui.js';
+import { dispatch } from './app/store.js';
 import { db, save, ui } from './state.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -72,14 +73,9 @@ export function commitLine(dir, text, src) {
     var span = audioRxSpan();
     if (span) line.audio = span;
   }
-  addLine(line);
-  clearRxStarted();
-  save();
+  dispatch(commitLineAction, line);
   var input = $('#input');
   if (input) input.value = '';
-  renderTranscript();
-  renderBanner();
-  renderQsoBar();
   resetPill();
   return line;
 }

@@ -26,6 +26,8 @@ src/
   app.js           screens and boot
   app/store.js     state slices, dispatch, subscribe; one writer per transition
   app/actions/*.js the only modules that write state (ui, log, session, status)
+  app/effects.js   what an action asks the shell to do (render/toast/focus/save)
+  ui/shell/effects.js  the executor: turns those effects into work
   state.js         live slices, persistence, theme, repository handle
   repository.js    IndexedDB log store with diff-and-commit
   serial.js        the Keyer transport seam and its frame codec

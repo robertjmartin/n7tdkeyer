@@ -142,6 +142,7 @@ bookkeeping only; playback and span rules are still walked by hand.
 | Nothing imports `ui` (`ui/dom.js` excepted until W2.3) | same |
 | Each screen's controls are bound in its own `ui/screens/*/bind.js`; one key map in `ui/shell/keyboard.js` | manual; keyboard suite |
 | State is written only through `app/actions/*`; a direct `ui`/`status` write throws | `npm run lint`; `test/domain/store.test.mjs` |
+| Commit, log, delete and correction return effects; actions import no renderer and run in Node | `test/domain/effects.test.mjs` |
 | Starting a session and entering a past one reset the same seven view fields through one action | `test/domain/store.test.mjs` |
 
 ## Persistence

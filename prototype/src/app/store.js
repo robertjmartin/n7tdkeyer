@@ -62,11 +62,12 @@ export function getState() { return state; }
  * state) register themselves here so getState() is the whole picture. */
 export function registerSlice(name, value) { state[name] = value; }
 
-export function dispatch(action) {
+export function dispatch(action, payload) {
   if (running) throw new Error('A store action may not dispatch another action.');
+  var effects = [];
   running = true;
   try {
-    action(state);
+    effects = action(state, payload) || [];
   } finally {
     running = false;
   }
@@ -75,8 +76,8 @@ export function dispatch(action) {
   db = state.log;
   ui = state.ui;
   status = state.status;
-  listeners.slice().forEach(function (listener) { listener(state); });
-  return state;
+  listeners.slice().forEach(function (listener) { listener(state, effects); });
+  return effects;
 }
 
 export function subscribe(listener) {

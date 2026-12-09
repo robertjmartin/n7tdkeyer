@@ -4,7 +4,9 @@ import { lintRefs } from './domain/export/index.js';
 import { isValidRef, normalizeReport, parseRefs } from './domain/parse.js';
 import { exportSession } from './sessions.js';
 import { updateQso } from './app/actions/log.js';
+import { deleteQso as deleteQsoAction } from './app/actions/qso.js';
 import { setEditQso, setExportAnyway } from './app/actions/ui.js';
+import { dispatch } from './app/store.js';
 import { db, save, toast, ui } from './state.js';
 import { esc, fmtDuration, fmtStarted, nowIso } from './domain/format.js';
 import { $ } from './ui/dom.js';
@@ -166,16 +168,7 @@ export function saveQsoEdit(form) {
 }
 
 export function deleteQso(id) {
-  var qso = null;
-  for (var i = 0; i < db.qsos.length; i++) {
-    if (db.qsos[i].id === id) { qso = db.qsos[i]; break; }
-  }
-  if (!qso) return;
-  var now = nowIso();
-  updateQso(id, { deletedAt: now, updatedAt: now });
-  save();
-  renderLog();
-  toast('QSO deleted — transcript lines stay.');
+  dispatch(deleteQsoAction, id);
 }
 
 export function exportActiveAdif() {

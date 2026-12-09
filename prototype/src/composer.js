@@ -1,14 +1,16 @@
-import { activeSession, findLineById, openDerived, sessionLines } from './app/selectors.js';
+import { activeSession, findLineById, openDerived } from './app/selectors.js';
 import { go } from './app.js';
 import { keyer, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, keyerStopSend } from './app/keyer-link.js';
 import { keyerChunks } from './domain/keyer-text.js';
 import { focusInput, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
-import { deriveQso, extractCall, resolveMacro, source } from './domain/parse.js';
-import { addLines, commitQso } from './app/actions/log.js';
-import { clearOpenQso, openQsoFor, setExportAnyway, setRxStarted } from './app/actions/ui.js';
+import { extractCall, resolveMacro, source } from './domain/parse.js';
+import { addLines } from './app/actions/log.js';
+import { logQso as logQsoAction } from './app/actions/qso.js';
+import { openQsoFor, setRxStarted } from './app/actions/ui.js';
+import { dispatch } from './app/store.js';
 import { db, save, toast, ui } from './state.js';
 import { commitLine, noticeLine, renderTranscript } from './transcript.js';
-import { compactTime, nowIso, uid } from './domain/format.js';
+import { nowIso, uid } from './domain/format.js';
 import { $ } from './ui/dom.js';
 
 /* N7TD Logger — prototype composer.
@@ -49,92 +51,7 @@ export function act() {
 }
 
 export function logQso() {
-  var session = activeSession();
-  if (!session || !ui.openQso) return;
-  var opener = null;
-  for (var i = 0; i < db.lines.length; i++) {
-    if (db.lines[i].id === ui.openQso.openerId) { opener = db.lines[i]; break; }
-  }
-  if (!opener) {
-    clearOpenQso();
-    renderOperate();
-    return;
-  }
-
-  var lines = sessionLines(session.id);
-  var at = -1;
-  lines.forEach(function (line, index) { if (line.id === opener.id) at = index; });
-  if (at < 0) {
-    clearOpenQso();
-    renderOperate();
-    return;
-  }
-  var after = lines.slice(at + 1);
-  var d = deriveQso(opener, after, session);
-
-  if (!d.call) {
-    toast('No callsign found — the QSO was not logged.');
-    clearOpenQso();
-    renderOperate();
-    return;
-  }
-
-  var now = nowIso();
-  var openedAt = opener.startedAt || now;
-  var qso = {
-    id: uid(),
-    sessionId: session.id,
-    call: d.call,
-    rstSent: d.rstSent,
-    rstRcvd: d.rstRcvd || '',
-    dateUtc: openedAt.slice(0, 10),
-    timeOnUtc: compactTime(openedAt),
-    timeOffUtc: compactTime(now),
-    freqKhz: opener.freqKhz != null ? opener.freqKhz : db.settings.freqKhz,
-    band: opener.band || db.settings.band,
-    mode: 'CW',
-    theirRefs: d.theirRefs.map(function (r) { return { type: r.type, ref: r.ref }; }),
-    theirState: d.theirState,
-    theirGrid: d.theirGrid,
-    name: null,
-    qth: null,
-    comment: null,
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null
-  };
-
-  /* One span per take the QSO carried on in, in the order it met them: a
-   * break inside a contact gives it two parts, never a hole. */
-  var spans = [];
-  var byTake = {};
-  for (var k = at; k < lines.length; k++) {
-    var item = lines[k];
-    if (item.dir === 'notice' || !item.audio) continue;
-    var span = byTake[item.audio.take];
-    if (!span) {
-      span = { take: item.audio.take, from: item.audio.from, to: item.audio.to };
-      byTake[item.audio.take] = span;
-      spans.push(span);
-    } else {
-      span.from = Math.min(span.from, item.audio.from);
-      span.to = Math.max(span.to, item.audio.to);
-    }
-  }
-  qso.audio = spans;
-  commitQso(qso, lines.slice(at).filter(function (line) {
-    return line.dir !== 'notice';
-  }).map(function (line) {
-    return line.id;
-  }), opener.id);
-  clearOpenQso();
-  setExportAnyway(false);
-  save();
-
-  noticeLine('QSO logged · ' + qso.call);
-  renderOperate();
-  focusInput();
-  toast('Logged ' + qso.call);
+  dispatch(logQsoAction);
 }
 
 /* The whole text is written into the transcript grey the moment it queues, and

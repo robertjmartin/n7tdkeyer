@@ -1,12 +1,14 @@
-import { activeSession, findLineById, lineIndexOf, liveQso, previousQsoFor, sessionLines } from './app/selectors.js';
+import { activeSession, findLineById, lineIndexOf, previousQsoFor, sessionLines } from './app/selectors.js';
 import { lineHasAudio } from './audio.js';
 import { sendText } from './composer.js';
 import { keyer, keyerConnected, keyerMuteTyping } from './app/keyer-link.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
 import { focusInput, renderOperate } from './operate.js';
-import { deriveQso, extractCall } from './domain/parse.js';
-import { addLine, insertLine, removeLine, removeLines, updateLine, updateQso } from './app/actions/log.js';
-import { clearOpenQso, closeReview, openQsoFor, openReview, selectForReview, setCorrecting, setFollow, setPaneLine, setPaneStarted } from './app/actions/ui.js';
+import { extractCall } from './domain/parse.js';
+import { correctLine as correctLineAction, deleteLine as deleteLineAction } from './app/actions/line.js';
+import { insertLine, removeLine, removeLines, updateLine } from './app/actions/log.js';
+import { clearOpenQso, closeReview, openQsoFor, openReview, selectForReview, setFollow, setPaneLine, setPaneStarted } from './app/actions/ui.js';
+import { dispatch } from './app/store.js';
 import { db, save, toast, ui } from './state.js';
 import { correctionRoot, renderTranscript } from './transcript.js';
 import { esc, fmtTime, nowIso, uid } from './domain/format.js';
@@ -258,41 +260,7 @@ export function saveLineEdit(applyToQso) {
   }
 
   if (line.dir === 'rx') {
-    if (value === String(line.text || '').toUpperCase()) {
-      setCorrecting(null);
-      renderLinePane(true);
-      focusLinePane();
-      return;
-    }
-    var correction = {
-      id: uid(),
-      sessionId: line.sessionId,
-      qsoId: line.qsoId || null,
-      startedAt: line.startedAt,
-      endedAt: line.endedAt,
-      dir: 'rx',
-      src: line.src || 'typed',
-      text: value,
-      band: line.band,
-      freqKhz: line.freqKhz,
-      createdAt: nowIso(),
-      revises: line.id
-    };
-    if (line.audio) {
-      correction.audio = { take: line.audio.take, from: line.audio.from, to: line.audio.to };
-    }
-    addLine(correction);
-    /* The correction is what the transcript now shows, so the selection moves
-     * to it: the pane keeps the text the operator just saved and the row keeps
-     * its highlight. The superseded record stays in the log, untouched. */
-    selectForReview(correction.id);
-    setCorrecting(null);
-    if (applyToQso && correction.qsoId) rederiveLoggedQso(correction.qsoId);
-    save();
-    renderTranscript();
-    renderLinePane(true);
-    focusLinePane();
-    toast(applyToQso && correction.qsoId ? 'Correction saved to the QSO.' : 'Correction saved.');
+    dispatch(correctLineAction, { lineId: line.id, text: value, applyToQso: applyToQso });
     return;
   }
 
@@ -315,38 +283,6 @@ export function saveLineEdit(applyToQso) {
   toast('Line updated.');
 }
 
-/* The Log's ordinary edit path, reached from a correction: the QSO is
- * re-derived from its own lines, so the record changes as a record, not as a
- * side effect of a transcript line. */
-export function rederiveLoggedQso(qsoId) {
-  var session = activeSession();
-  var qso = liveQso(qsoId);
-  if (!session || !qso) return false;
-  var lines = sessionLines(session.id);
-  var start = -1;
-  var end = -1;
-  for (var i = 0; i < lines.length; i++) {
-    if (lines[i].qsoId !== qsoId) continue;
-    if (start === -1) start = i;
-    end = i;
-  }
-  if (start < 0) return false;
-  var derived = deriveQso(lines[start], lines.slice(start + 1, end + 1), session);
-  var fields = {
-    rstSent: derived.rstSent,
-    theirState: derived.theirState,
-    theirGrid: derived.theirGrid,
-    theirRefs: derived.theirRefs.map(function (ref) {
-      return { type: ref.type, ref: ref.ref };
-    }),
-    updatedAt: nowIso()
-  };
-  if (derived.call) fields.call = derived.call;
-  if (derived.rstRcvd) fields.rstRcvd = derived.rstRcvd;
-  updateQso(qsoId, fields);
-  return true;
-}
-
 export function deleteSelectedLine() {
   var line = selectedLine();
   if (!line) return;
@@ -354,13 +290,7 @@ export function deleteSelectedLine() {
     toast('Only RX and note lines can be deleted.');
     return;
   }
-  if (ui.openQso && ui.openQso.openerId === line.id) clearOpenQso();
-  removeLine(line.id);
-  closeReview();
-  save();
-  renderOperate();
-  focusInput();
-  toast('Line deleted.');
+  dispatch(deleteLineAction, line.id);
 }
 
 export function convertSelectedToTx() {

@@ -3,8 +3,13 @@
  * Nothing else reads it; the app itself never touches `window`. */
 
 import './app.js';
+import { subscribe } from './app/store.js';
 import { audioState } from './audio.js';
 import { db, repo, save } from './state.js';
+import { runEffects } from './ui/shell/effects.js';
+
+/* The shell runs what an action asked for; the store only passes it along. */
+subscribe(runEffects);
 
 window.__logger = {
   get db() { return db; },
