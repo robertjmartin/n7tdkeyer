@@ -6,6 +6,7 @@ import { renderStation } from './operate.js';
 import { source } from './domain/parse.js';
 import { db, toast, ui } from './state.js';
 import { MORSE_CODES } from './domain/keyer-text.js';
+import { audioDeleteTakeRows, audioPut, audioSweepOrphans, audioTakeBlob, audioTakesForSession } from './platform/audio/audio-repository.js';
 import { noticeLine, renderTranscript } from './transcript.js';
 import { esc, fmtBytes, fmtDuration, fmtTime, nowIso, pad2, uid } from './domain/format.js';
 import { $, downloadBlob } from './ui/dom.js';
@@ -15,12 +16,8 @@ import { $, downloadBlob } from './ui/dom.js';
  * audio export. Local only: audio lives in its own database, outside the log.
  * ES module: imports what it uses. */
 
-export var AUDIO_DB = 'n7td-audio';
-export var AUDIO_DB_VERSION = 1;
 export var AUDIO_INTERVAL_MS = 1000;
 export var AUDIO_BITS_PER_SECOND = 10000;
-
-export var audioDb = null;
 
 export var audioState = {
   status: 'idle',        // idle | starting | recording | stopping | unavailable
@@ -67,49 +64,6 @@ export var AUDIO_END_TEXT = {
 /* ---------------------------------------------------------------- */
 /* Storage                                                           */
 
-export function audioOpenDb() {
-  if (audioDb) return Promise.resolve(audioDb);
-  if (typeof indexedDB === 'undefined' || !indexedDB) {
-    return Promise.reject(new Error('Audio storage is unavailable'));
-  }
-  return new Promise(function (resolve, reject) {
-    var request;
-    try {
-      request = indexedDB.open(AUDIO_DB, AUDIO_DB_VERSION);
-    } catch (err) {
-      reject(err);
-      return;
-    }
-    request.onupgradeneeded = function () {
-      var db = request.result;
-      if (!db.objectStoreNames.contains('takes')) {
-        db.createObjectStore('takes', { keyPath: 'id' });
-      }
-      if (!db.objectStoreNames.contains('chunks')) {
-        var chunks = db.createObjectStore('chunks', { keyPath: 'key' });
-        chunks.createIndex('takeId', 'takeId', { unique: false });
-      }
-    };
-    request.onsuccess = function () {
-      audioDb = request.result;
-      resolve(audioDb);
-    };
-    request.onerror = function () {
-      reject(request.error || new Error('Audio storage failed'));
-    };
-  });
-}
-
-export function audioPut(storeName, value) {
-  return audioOpenDb().then(function () {
-    return new Promise(function (resolve, reject) {
-      var request = audioDb.transaction(storeName, 'readwrite').objectStore(storeName).put(value);
-      request.onsuccess = function () { resolve(); };
-      request.onerror = function () { reject(request.error); };
-    });
-  });
-}
-
 export function audioTakeById(id) {
   for (var i = 0; i < audioState.takes.length; i++) {
     if (audioState.takes[i].id === id) return audioState.takes[i];
@@ -118,26 +72,12 @@ export function audioTakeById(id) {
 }
 
 export function audioLoadSession(sessionId) {
-  return audioOpenDb().then(function () {
-    return new Promise(function (resolve) {
-      var request = audioDb.transaction('takes', 'readonly').objectStore('takes').getAll();
-      request.onsuccess = function () {
-        audioState.takes = (request.result || []).filter(function (take) {
-          return take && take.sessionId === sessionId;
-        }).sort(function (a, b) {
-          return String(a.startedAt || '').localeCompare(String(b.startedAt || ''));
-        });
-        audioState.bytes = audioState.takes.reduce(function (sum, take) {
-          return sum + (Number(take.bytes) || 0);
-        }, 0);
-        resolve(audioState.takes);
-      };
-      request.onerror = function () { resolve(audioState.takes); };
-    });
-  }).catch(function () {
-    audioState.takes = [];
-    audioState.bytes = 0;
-    return audioState.takes;
+  return audioTakesForSession(sessionId).then(function (takes) {
+    audioState.takes = takes;
+    audioState.bytes = takes.reduce(function (sum, take) {
+      return sum + (Number(take.bytes) || 0);
+    }, 0);
+    return takes;
   });
 }
 
@@ -156,47 +96,13 @@ export function audioHydrate() {
 }
 
 /* A take still open at the next start was cut off by the app going away: the
- * only end it can be given is the end of its last flushed chunk. */
+ * repository closes it and the log gets one notice about it. */
 export function audioSweep() {
-  return audioOpenDb().then(function () {
-    return new Promise(function (resolve) {
-      var request = audioDb.transaction('takes', 'readonly').objectStore('takes').getAll();
-      request.onsuccess = function () {
-        var orphans = (request.result || []).filter(function (take) { return take && !take.endedAt; });
-        var chain = Promise.resolve();
-        orphans.forEach(function (take) {
-          take.endReason = 'app-closed';
-          take.endedAt = new Date(Date.parse(take.startedAt) + Math.max(0, Number(take.durationMs) || 0)).toISOString();
-          chain = chain.then(function () { return audioPut('takes', take); });
-        });
-        chain.then(function () {
-          if (orphans.some(function (take) { return take.sessionId === db.activeSessionId; })) {
-            noticeLine('Recording stopped · app closed');
-          }
-          resolve();
-        }, resolve);
-      };
-      request.onerror = function () { resolve(); };
-    });
-  }).catch(function () {});
-}
-
-export function audioTakeBlob(takeId) {
-  return audioOpenDb().then(function () {
-    return new Promise(function (resolve) {
-      var store = audioDb.transaction('chunks', 'readonly').objectStore('chunks');
-      var request = store.index('takeId').getAll(takeId);
-      request.onsuccess = function () {
-        var chunks = (request.result || []).sort(function (a, b) { return a.seq - b.seq; });
-        var take = audioTakeById(takeId);
-        if (!chunks.length) { resolve(null); return; }
-        resolve(new Blob(chunks.map(function (chunk) { return chunk.blob; }), {
-          type: take ? take.mimeType : 'audio/webm'
-        }));
-      };
-      request.onerror = function () { resolve(null); };
-    });
-  }).catch(function () { return null; });
+  return audioSweepOrphans().then(function (orphans) {
+    if (orphans.some(function (take) { return take.sessionId === db.activeSessionId; })) {
+      noticeLine('Recording stopped · app closed');
+    }
+  });
 }
 
 export function audioExtension(mimeType) {
@@ -207,7 +113,7 @@ export function audioExtension(mimeType) {
 }
 
 export function audioDownloadTake(session, take, index) {
-  return audioTakeBlob(take.id).then(function (blob) {
+  return audioTakeBlob(take.id, take.mimeType).then(function (blob) {
     if (!blob) return false;
     var firstRef = session.myRefs && session.myRefs[0] ? session.myRefs[0].ref : 'audio';
     var name = 'n7td-' + dateFromIso(session.startedAt) + '-' + sanitizeFilePart(firstRef) +
@@ -667,7 +573,8 @@ export function audioPlayNextPart(player) {
   player.index += 1;
   player.part = part;
 
-  audioTakeBlob(part.take).then(function (blob) {
+  var partTake = audioTakeById(part.take);
+  audioTakeBlob(part.take, partTake ? partTake.mimeType : '').then(function (blob) {
     if (!blob || audioState.playing !== player || player.stopped) {
       audioPlayNextPart(player);
       return;
@@ -1111,24 +1018,6 @@ export function audioTest() {
     audioState.testBusy = false;
     toast('Microphone unavailable.');
   });
-}
-
-export function audioDeleteTakeRows(take) {
-  return audioOpenDb().then(function () {
-    return new Promise(function (resolve) {
-      var tx = audioDb.transaction(['takes', 'chunks'], 'readwrite');
-      tx.objectStore('takes').delete(take.id);
-      var request = tx.objectStore('chunks').index('takeId').getAllKeys();
-      request.onsuccess = function () {
-        (request.result || []).forEach(function (key) {
-          if (String(key).indexOf(take.id + ':') === 0) tx.objectStore('chunks').delete(key);
-        });
-      };
-      tx.oncomplete = function () { resolve(); };
-      tx.onerror = function () { resolve(); };
-      tx.onabort = function () { resolve(); };
-    });
-  }).catch(function () {});
 }
 
 export function audioDeleteTake(id) {
