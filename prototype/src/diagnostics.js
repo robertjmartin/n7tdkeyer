@@ -1,10 +1,12 @@
+import { USB_PORT, keyer, keyerLabel, keyerWrite } from './keyerlink.js';
+import { db, save, storagePersisted, ui } from './state.js';
+import { $, esc, fmtTime, nowIso } from './util.js';
+
 /* N7TD Logger — prototype diagnostics.
  * The raw monitor and the Keyer hand commands.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function diag(dir, text) {
+export function diag(dir, text) {
   db.diag.push({ ts: nowIso(), dir: dir, text: text });
   if (db.diag.length > 400) db.diag = db.diag.slice(-400);
   save();
@@ -12,12 +14,12 @@ function diag(dir, text) {
 }
 
 /* Whether the browser promised to keep the log when storage runs low. */
-function storageLabel() {
+export function storageLabel() {
   if (storagePersisted === null) return 'storage unknown';
   return storagePersisted ? 'storage persistent' : 'storage best-effort';
 }
 
-function renderDiagnostics() {
+export function renderDiagnostics() {
   var log = $('#diagLog');
   if (!log) return;
   var s = db.settings;
@@ -40,7 +42,7 @@ function renderDiagnostics() {
 
 /* The monitor sends the named command the operator typed; keyerlink turns it
  * into a frame, and the reply that comes back is the Keyer's. */
-function handleDiagCommand(raw) {
+export function handleDiagCommand(raw) {
   var value = String(raw || '').trim();
   if (!value) return;
   if (keyer.state === 'off' || keyer.state === 'error') {

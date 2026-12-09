@@ -4,14 +4,12 @@
  * new record, never a rewrite, and readers see the newest record in the chain.
  */
 
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadPrototype } from './prototype.mjs';
+import S from '../fixtures/scenarios.js';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { loadPrototype } = require('./prototype');
-const S = require('../fixtures/scenarios');
-
-const X = loadPrototype();
+const X = await loadPrototype();
 
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -81,17 +79,17 @@ test('equal stamps break the tie by id, so the result is deterministic', () => {
 });
 
 test('sessionLines filters to the session and resolves the chain', () => {
-  X.db = Object.assign(plain(X.freshDb()), {
+  X.setDb(Object.assign(plain(X.freshDb()), {
     lines: clone(S.revisionLines),
     activeSessionId: 'ses-pota'
-  });
+  }));
   const lines = plain(X.sessionLines('ses-pota'));
   assert.equal(lines.length, 2);
   assert.equal(lines[0].text, 'THIRD HEARD');
 });
 
 test('sessionQsos hides deleted QSOs', () => {
-  X.db = Object.assign(plain(X.freshDb()), { qsos: [clone(S.qsoMultiRef), clone(S.qsoDeleted)] });
+  X.setDb(Object.assign(plain(X.freshDb()), { qsos: [clone(S.qsoMultiRef), clone(S.qsoDeleted)] }));
   assert.equal(X.sessionQsos('ses-multi').length, 1);
   assert.equal(X.sessionQsos('ses-multi')[0].call, 'W7ABC');
 });

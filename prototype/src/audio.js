@@ -1,18 +1,25 @@
+import { dateFromIso, sanitizeFilePart } from './export.js';
+import { focusLinePane, renderLinePane, selectLine, selectedLine } from './linepane.js';
+import { renderLog } from './log.js';
+import { renderStation } from './operate.js';
+import { source } from './parse.js';
+import { activeSession, db, sessionLines, toast, ui } from './state.js';
+import { noticeLine, renderTranscript } from './transcript.js';
+import { $, downloadBlob, esc, fmtBytes, fmtDuration, fmtTime, nowIso, pad2, uid } from './util.js';
+
 /* N7TD Logger — prototype session audio.
  * Recording in takes, chunk storage, spans, padded playback, QSO clips and
  * audio export. Local only: audio lives in its own database, outside the log.
  * Classic script; shares globals with the other files. */
 
-'use strict';
+export var AUDIO_DB = 'n7td-audio';
+export var AUDIO_DB_VERSION = 1;
+export var AUDIO_INTERVAL_MS = 1000;
+export var AUDIO_BITS_PER_SECOND = 10000;
 
-var AUDIO_DB = 'n7td-audio';
-var AUDIO_DB_VERSION = 1;
-var AUDIO_INTERVAL_MS = 1000;
-var AUDIO_BITS_PER_SECOND = 10000;
+export var audioDb = null;
 
-var audioDb = null;
-
-var audioState = {
+export var audioState = {
   status: 'idle',        // idle | starting | recording | stopping | unavailable
   note: '',
   takeId: null,
@@ -44,7 +51,7 @@ var audioState = {
   pendingStart: false
 };
 
-var MORSE_CODES = {
+export var MORSE_CODES = {
   A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.',
   H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.',
   O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-',
@@ -56,7 +63,7 @@ var MORSE_CODES = {
   ':': '---...', '_': '..--.-', '"': '.-..-.', "'": '.----.', '@': '.--.-.'
 };
 
-var AUDIO_END_TEXT = {
+export var AUDIO_END_TEXT = {
   manual: 'Recording paused',
   'session-left': 'Recording stopped · left session',
   'device-lost': 'Recording stopped · input lost',
@@ -68,7 +75,7 @@ var AUDIO_END_TEXT = {
 /* ---------------------------------------------------------------- */
 /* Storage                                                           */
 
-function audioOpenDb() {
+export function audioOpenDb() {
   if (audioDb) return Promise.resolve(audioDb);
   if (typeof indexedDB === 'undefined' || !indexedDB) {
     return Promise.reject(new Error('Audio storage is unavailable'));
@@ -101,7 +108,7 @@ function audioOpenDb() {
   });
 }
 
-function audioPut(storeName, value) {
+export function audioPut(storeName, value) {
   return audioOpenDb().then(function () {
     return new Promise(function (resolve, reject) {
       var request = audioDb.transaction(storeName, 'readwrite').objectStore(storeName).put(value);
@@ -111,14 +118,14 @@ function audioPut(storeName, value) {
   });
 }
 
-function audioTakeById(id) {
+export function audioTakeById(id) {
   for (var i = 0; i < audioState.takes.length; i++) {
     if (audioState.takes[i].id === id) return audioState.takes[i];
   }
   return null;
 }
 
-function audioLoadSession(sessionId) {
+export function audioLoadSession(sessionId) {
   return audioOpenDb().then(function () {
     return new Promise(function (resolve) {
       var request = audioDb.transaction('takes', 'readonly').objectStore('takes').getAll();
@@ -142,7 +149,7 @@ function audioLoadSession(sessionId) {
   });
 }
 
-function audioHydrate() {
+export function audioHydrate() {
   var session = activeSession();
   if (!session) {
     audioState.takes = [];
@@ -158,7 +165,7 @@ function audioHydrate() {
 
 /* A take still open at the next start was cut off by the app going away: the
  * only end it can be given is the end of its last flushed chunk. */
-function audioSweep() {
+export function audioSweep() {
   return audioOpenDb().then(function () {
     return new Promise(function (resolve) {
       var request = audioDb.transaction('takes', 'readonly').objectStore('takes').getAll();
@@ -182,7 +189,7 @@ function audioSweep() {
   }).catch(function () {});
 }
 
-function audioTakeBlob(takeId) {
+export function audioTakeBlob(takeId) {
   return audioOpenDb().then(function () {
     return new Promise(function (resolve) {
       var store = audioDb.transaction('chunks', 'readonly').objectStore('chunks');
@@ -200,14 +207,14 @@ function audioTakeBlob(takeId) {
   }).catch(function () { return null; });
 }
 
-function audioExtension(mimeType) {
+export function audioExtension(mimeType) {
   var mime = String(mimeType || '');
   if (/^audio\/mp4/i.test(mime)) return 'm4a';
   if (/^audio\/ogg/i.test(mime)) return 'ogg';
   return 'webm';
 }
 
-function audioDownloadTake(session, take, index) {
+export function audioDownloadTake(session, take, index) {
   return audioTakeBlob(take.id).then(function (blob) {
     if (!blob) return false;
     var firstRef = session.myRefs && session.myRefs[0] ? session.myRefs[0].ref : 'audio';
@@ -222,12 +229,12 @@ function audioDownloadTake(session, take, index) {
 /* Recording                                                         */
 
 /* The audio clock that feeds the encoder, never the wall clock. */
-function audioOffsetNow() {
+export function audioOffsetNow() {
   if (audioState.status !== 'recording' || !audioState.ctx) return null;
   return Math.max(0, Math.round(audioState.ctx.currentTime * 1000 - audioState.originMs));
 }
 
-function audioMicConstraints() {
+export function audioMicConstraints() {
   var audio = {
     echoCancellation: false,
     noiseSuppression: false,
@@ -238,14 +245,14 @@ function audioMicConstraints() {
   return { audio: audio };
 }
 
-function audioPickMimeType() {
+export function audioPickMimeType() {
   if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
   if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) return 'audio/webm;codecs=opus';
   if (MediaRecorder.isTypeSupported('audio/webm')) return 'audio/webm';
   return '';
 }
 
-function audioStart() {
+export function audioStart() {
   var session = activeSession();
   if (!session || !db.settings.recordAudio) return Promise.resolve(false);
   /* Leaving a recording session and entering the next one overlap while the
@@ -361,7 +368,7 @@ function audioStart() {
   });
 }
 
-function audioChunk(ev) {
+export function audioChunk(ev) {
   /* The final chunk arrives while the recorder is stopping: keep it. */
   if (audioState.status !== 'recording' && audioState.status !== 'stopping') return;
   if (!ev || !ev.data || !ev.data.size) return;
@@ -404,7 +411,7 @@ function audioChunk(ev) {
   }
 }
 
-function audioEndTake(reason) {
+export function audioEndTake(reason) {
   if (audioState.status !== 'recording') return;
   var live = audioOffsetNow();
   audioState.endMs = live == null ? 0 : live;
@@ -422,7 +429,7 @@ function audioEndTake(reason) {
   }
 }
 
-function audioFinish(reason) {
+export function audioFinish(reason) {
   if (audioState.finished) return;
   audioState.finished = true;
   clearInterval(audioState.tick);
@@ -485,11 +492,11 @@ function audioFinish(reason) {
   }
 }
 
-function audioPause() {
+export function audioPause() {
   audioEndTake('manual');
 }
 
-function audioLeaveSession() {
+export function audioLeaveSession() {
   audioStop();
   if (audioState.status === 'recording') {
     noticeLine('Recording stopped · left session');
@@ -500,7 +507,7 @@ function audioLeaveSession() {
 /* ---------------------------------------------------------------- */
 /* Spans                                                             */
 
-function audioCharDurationMs(char, wpm) {
+export function audioCharDurationMs(char, wpm) {
   var pattern = MORSE_CODES[String(char || '').charAt(0).toUpperCase()];
   if (!pattern) return 0;
   var units = 0;
@@ -514,7 +521,7 @@ function audioCharDurationMs(char, wpm) {
 /* A TXAPP or TXKEY arrives when the token finished keying, so the window's
  * start is that moment minus the character's own duration at the speed the
  * app pushed. Every later confirmation moves the end. */
-function audioTxToken(line, text) {
+export function audioTxToken(line, text) {
   if (!line || audioState.status !== 'recording' || !audioState.takeId) return;
   var duration = audioCharDurationMs(text, db.settings.wpm);
   if (!duration) return;
@@ -527,14 +534,14 @@ function audioTxToken(line, text) {
   }
 }
 
-function audioMarkRxStart() {
+export function audioMarkRxStart() {
   if (audioState.status !== 'recording') return;
   if (ui.rxAudioFrom != null) return;
   var now = audioOffsetNow();
   if (now != null) ui.rxAudioFrom = now;
 }
 
-function audioRxSpan() {
+export function audioRxSpan() {
   if (audioState.status !== 'recording' || !audioState.takeId) return null;
   var to = audioOffsetNow();
   var from = ui.rxAudioFrom;
@@ -547,14 +554,14 @@ function audioRxSpan() {
   };
 }
 
-function lineHasAudio(line) {
+export function lineHasAudio(line) {
   return !!(line && line.audio && line.audio.take && audioTakeById(line.audio.take));
 }
 
 /* One resolver, used by every playback path and the clip export: the stored
  * span is the exact window, playback widens it by the padding setting and
  * clamps it to its own take. */
-function audioResolveSpan(span) {
+export function audioResolveSpan(span) {
   if (!span || !span.take) return null;
   var take = audioTakeById(span.take);
   if (!take) return null;
@@ -566,12 +573,12 @@ function audioResolveSpan(span) {
   return { take: take.id, from: from, to: to };
 }
 
-function audioLineParts(line) {
+export function audioLineParts(line) {
   var part = audioResolveSpan(line && line.audio);
   return part ? [part] : [];
 }
 
-function audioQsoParts(qso) {
+export function audioQsoParts(qso) {
   var out = [];
   ((qso && qso.audio) || []).forEach(function (span) {
     var part = audioResolveSpan(span);
@@ -580,13 +587,13 @@ function audioQsoParts(qso) {
   return out;
 }
 
-function audioQsoClipMs(qso) {
+export function audioQsoClipMs(qso) {
   return audioQsoParts(qso).reduce(function (sum, part) {
     return sum + Math.max(0, part.to - part.from);
   }, 0);
 }
 
-function audioSessionParts(startLine) {
+export function audioSessionParts(startLine) {
   var session = activeSession();
   if (!session) return [];
   var lines = sessionLines(session.id);
@@ -623,11 +630,11 @@ function audioSessionParts(startLine) {
 /* ---------------------------------------------------------------- */
 /* Playback                                                          */
 
-function audioBusy() {
+export function audioBusy() {
   return audioState.status === 'recording' || audioState.status === 'stopping' || audioState.status === 'starting';
 }
 
-function audioPlayParts(parts, label, mode) {
+export function audioPlayParts(parts, label, mode) {
   if (audioBusy()) {
     toast('Pause recording to listen back.');
     return false;
@@ -654,7 +661,7 @@ function audioPlayParts(parts, label, mode) {
   return true;
 }
 
-function audioPlayNextPart(player) {
+export function audioPlayNextPart(player) {
   if (audioState.playing !== player || player.stopped) return;
   if (player.index >= player.parts.length) {
     audioStop();
@@ -709,7 +716,7 @@ function audioPlayNextPart(player) {
   });
 }
 
-function audioStop() {
+export function audioStop() {
   var player = audioState.playing;
   audioState.playing = null;
   if (!player) {
@@ -724,23 +731,23 @@ function audioStop() {
   renderAudioSurfaces();
 }
 
-function audioPlayLine(line) {
+export function audioPlayLine(line) {
   return audioPlayParts(audioLineParts(line), 'Line', 'line');
 }
 
-function audioPlayQso(qso) {
+export function audioPlayQso(qso) {
   return audioPlayParts(audioQsoParts(qso), 'QSO', 'qso');
 }
 
 /* ---------------------------------------------------------------- */
 /* Review cursor and corrections                                     */
 
-function audioSetCursor(lineId) {
+export function audioSetCursor(lineId) {
   ui.cursorLineId = lineId;
   if (ui.screen === 'operate') renderTranscript();
 }
 
-function audioReviewMove(delta) {
+export function audioReviewMove(delta) {
   var session = activeSession();
   if (!session) return;
   var lines = sessionLines(session.id).filter(lineHasAudio);
@@ -757,7 +764,7 @@ function audioReviewMove(delta) {
   audioPlayLine(lines[next]);
 }
 
-function audioReviewToggle() {
+export function audioReviewToggle() {
   if (audioState.playing) {
     audioStop();
     return;
@@ -775,7 +782,7 @@ function audioReviewToggle() {
   audioPlayParts(audioSessionParts(start), 'Session', 'session');
 }
 
-function audioCorrect() {
+export function audioCorrect() {
   var session = activeSession();
   if (!session) return;
   var lines = sessionLines(session.id);
@@ -799,7 +806,7 @@ function audioCorrect() {
   focusLinePane();
 }
 
-function audioReplaySelected() {
+export function audioReplaySelected() {
   var line = selectedLine();
   if (!line) return;
   if (!lineHasAudio(line)) {
@@ -812,7 +819,7 @@ function audioReplaySelected() {
 /* ---------------------------------------------------------------- */
 /* Rendering                                                         */
 
-function audioFactsText() {
+export function audioFactsText() {
   var total = 0;
   var bytes = 0;
   audioState.takes.forEach(function (take) {
@@ -823,34 +830,34 @@ function audioFactsText() {
   return 'Audio ' + fmtDuration(total) + ' · ' + fmtBytes(bytes);
 }
 
-function audioElapsedText() {
+export function audioElapsedText() {
   if (!audioState.startedAt) return '00:00';
   var ms = Math.max(0, Date.now() - Date.parse(audioState.startedAt));
   var total = Math.floor(ms / 1000);
   return pad2(Math.floor(total / 60)) + ':' + pad2(total % 60);
 }
 
-function audioChipText() {
+export function audioChipText() {
   if (audioState.status === 'recording') return 'REC ' + audioElapsedText();
   if (audioState.status === 'unavailable') return 'No audio';
   if (audioState.takes.length) return 'Paused';
   return 'No audio';
 }
 
-function audioChipSubText() {
+export function audioChipSubText() {
   if (audioState.status === 'recording') return 'Pause';
   if (audioState.status === 'unavailable') return 'Mic off';
   if (audioState.takes.length) return 'Resume';
   return '';
 }
 
-function audioChipState() {
+export function audioChipState() {
   if (audioState.status === 'recording') return 'rec';
   if (audioState.status === 'unavailable') return 'off';
   return audioState.takes.length ? 'paused' : 'off';
 }
 
-function audioChipHtml() {
+export function audioChipHtml() {
   var state = audioChipState();
   var title = audioState.status === 'recording'
     ? 'Session audio is recording — click to pause'
@@ -863,7 +870,7 @@ function audioChipHtml() {
   '</button>';
 }
 
-function audioUpdateChip() {
+export function audioUpdateChip() {
   var chip = document.querySelector('#stationStrip [data-action="audio"]');
   if (!chip) return;
   chip.dataset.state = audioChipState();
@@ -878,7 +885,7 @@ function audioUpdateChip() {
   if (sub) sub.textContent = audioChipSubText();
 }
 
-function toggleAudio() {
+export function toggleAudio() {
   if (audioState.status === 'recording') {
     audioPause();
     return;
@@ -891,7 +898,7 @@ function toggleAudio() {
   audioStart();
 }
 
-function audioEndLabel(reason) {
+export function audioEndLabel(reason) {
   var labels = {
     manual: 'paused',
     'session-left': 'left session',
@@ -903,7 +910,7 @@ function audioEndLabel(reason) {
   return labels[reason] || (reason ? reason : 'recording');
 }
 
-function renderAudioSettings() {
+export function renderAudioSettings() {
   var record = $('#sRecordAudio');
   if (record) record.checked = db.settings.recordAudio !== false;
 
@@ -950,7 +957,7 @@ function renderAudioSettings() {
   renderTakeList();
 }
 
-function renderTakeList() {
+export function renderTakeList() {
   var wrap = $('#takeList');
   if (!wrap) return;
   var session = activeSession();
@@ -971,7 +978,7 @@ function renderTakeList() {
   }).join('');
 }
 
-function renderPlaybackBar() {
+export function renderPlaybackBar() {
   var bar = $('#playbackBar');
   if (!bar) return;
   var session = activeSession();
@@ -1020,7 +1027,7 @@ function renderPlaybackBar() {
     '<button type="button" class="btn small-btn ghost" data-audio="next" title="Ctrl+↓">Next</button>';
 }
 
-function renderAudioSurfaces() {
+export function renderAudioSurfaces() {
   if (ui.screen === 'operate') {
     renderStation();
     renderPlaybackBar();
@@ -1032,7 +1039,7 @@ function renderAudioSurfaces() {
 /* ---------------------------------------------------------------- */
 /* Inputs, test and deletion                                         */
 
-function audioRefreshDevices() {
+export function audioRefreshDevices() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
     audioState.permission = 'denied';
     return Promise.resolve([]);
@@ -1049,7 +1056,7 @@ function audioRefreshDevices() {
   });
 }
 
-function audioRequestPermission() {
+export function audioRequestPermission() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     audioState.permission = 'denied';
     renderAudioSettings();
@@ -1066,7 +1073,7 @@ function audioRequestPermission() {
   });
 }
 
-function audioTest() {
+export function audioTest() {
   if (audioBusy()) {
     toast('Pause recording to test the input.');
     return;
@@ -1110,7 +1117,7 @@ function audioTest() {
   });
 }
 
-function audioDeleteTakeRows(take) {
+export function audioDeleteTakeRows(take) {
   return audioOpenDb().then(function () {
     return new Promise(function (resolve) {
       var tx = audioDb.transaction(['takes', 'chunks'], 'readwrite');
@@ -1128,7 +1135,7 @@ function audioDeleteTakeRows(take) {
   }).catch(function () {});
 }
 
-function audioDeleteTake(id) {
+export function audioDeleteTake(id) {
   var take = audioTakeById(id);
   if (!take) return;
   audioStop();
@@ -1140,7 +1147,7 @@ function audioDeleteTake(id) {
   });
 }
 
-function audioDeleteSessionAudio() {
+export function audioDeleteSessionAudio() {
   var session = activeSession();
   if (!session) return;
   audioStop();

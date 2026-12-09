@@ -56,11 +56,16 @@ The interface should stay quiet and let the log be the content.
 
 ## Keep it a prototype
 
-- No build step, no runtime dependencies, plain ES5-style modules in `js/`.
+- ES modules in `src/`, no runtime dependencies. Vite is dev tooling only
+  (`npm run dev`, `npm run build`); the page must keep working from any static
+  server.
 - Match the existing visual language in `styles.css` (muted/small classes for
   secondary text) instead of introducing new patterns.
-- State of the log lives in IndexedDB via `js/state.js`; render through the
-  existing modules rather than adding parallel paths.
+- State of the log lives in IndexedDB via `src/state.js`; render through the
+  existing modules rather than adding parallel paths. Only `state.js` replaces
+  the working copy (`setDb`), and only `app.js` calls that.
+- Modules import what they use by name; there are no globals except the
+  `window.__logger` handle the tests drive.
 - `README.md` covers running the page and headless Chromium screenshots.
 - The behaviour suite lives at the repo root: `npm test` (domain, no browser)
   and `npm run test:ui` (the real page). It must stay green, and

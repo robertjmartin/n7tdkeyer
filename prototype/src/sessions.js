@@ -1,10 +1,17 @@
+import { go } from './app.js';
+import { audioDownloadTake, audioLeaveSession, audioState } from './audio.js';
+import { buildAdif, buildTranscript } from './export.js';
+import { renderLog } from './log.js';
+import { resetPill } from './operate.js';
+import { parseRefs, refType } from './parse.js';
+import { activeSession, db, exportLabel, save, sessionById, sessionLines, sessionQsos, sessionTitle, toast, ui } from './state.js';
+import { $, $$, download, esc, fmtStarted, nowIso, uid } from './util.js';
+
 /* N7TD Logger — prototype sessions.
  * Start, enter, delete and export sessions.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function renderSessions() {
+export function renderSessions() {
   var session = activeSession();
   var activeWrap = $('#activeSession');
   var listWrap = $('#sessionList');
@@ -73,7 +80,7 @@ function renderSessions() {
   renderExportNudge();
 }
 
-function updateRefHint() {
+export function updateRefHint() {
   var activities = $$('#newActivities input:checked').map(function (el) { return el.value; });
   var hint = $('#newRefHint');
   if (!hint) return;
@@ -87,7 +94,7 @@ function updateRefHint() {
   hint.textContent = bits.join(' · ') + '. Format-only — a bad ref is flagged at export, never blocked.';
 }
 
-function renderExportNudge() {
+export function renderExportNudge() {
   var nudge = $('#exportNudge');
   var session = activeSession();
   if (!nudge) return;
@@ -102,7 +109,7 @@ function renderExportNudge() {
     '<button type="button" class="btn small-btn" data-action="export-active">Export it first</button>';
 }
 
-function startSession() {
+export function startSession() {
   var session = activeSession();
   if (session && ui.openQso) {
     toast('Log the open QSO before changing sessions.');
@@ -167,7 +174,7 @@ function startSession() {
   toast('Session started.');
 }
 
-function enterSession(id) {
+export function enterSession(id) {
   if (ui.openQso) {
     toast('Log the open QSO before changing sessions.');
     return;
@@ -195,7 +202,7 @@ function enterSession(id) {
   toast('Entered ' + sessionTitle(session));
 }
 
-function armDeleteSession(id) {
+export function armDeleteSession(id) {
   var now = Date.now();
   if (ui.deleteArm && ui.deleteArm.id === id && now - ui.deleteArm.at < 5000) {
     deleteSession(id);
@@ -211,7 +218,7 @@ function armDeleteSession(id) {
   }, 5000);
 }
 
-function deleteSession(id) {
+export function deleteSession(id) {
   var session = sessionById(id);
   if (!session) return;
   if (session.id === db.activeSessionId && ui.openQso) {
@@ -234,7 +241,7 @@ function deleteSession(id) {
   toast('Session deleted — transcript lines are kept.');
 }
 
-function exportSession(id, options) {
+export function exportSession(id, options) {
   options = options || {};
   var session = sessionById(id);
   if (!session) return;

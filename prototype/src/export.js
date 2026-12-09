@@ -1,21 +1,22 @@
+import { isValidRef } from './parse.js';
+import { pad2 } from './util.js';
+
 /* N7TD Logger - ADIF and transcript exports.
  * Pure: ADIF 3.1.4, the transcript sidecar and the ref lint. */
 
-'use strict';
-
-function dateFromIso(iso) {
+export function dateFromIso(iso) {
   var d = iso ? new Date(iso) : new Date();
   if (isNaN(d.getTime())) d = new Date();
   return '' + d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate());
 }
 
-function adifTimestamp(date) {
+export function adifTimestamp(date) {
   var d = date || new Date();
   return '' + d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate()) +
     ' ' + pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + pad2(d.getUTCSeconds());
 }
 
-function adifField(tag, value) {
+export function adifField(tag, value) {
   if (value == null || value === '') return '';
   var s = String(value);
   var len;
@@ -24,11 +25,11 @@ function adifField(tag, value) {
   return '<' + tag + ':' + len + '>' + s + '\n';
 }
 
-function sanitizeFilePart(value) {
+export function sanitizeFilePart(value) {
   return String(value || 'chase').replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '') || 'chase';
 }
 
-function refVariants(theirRefs) {
+export function refVariants(theirRefs) {
   var refs = theirRefs || [];
   var pota = refs.filter(function (r) { return r.type === 'POTA'; });
   var sota = refs.filter(function (r) { return r.type === 'SOTA'; });
@@ -41,7 +42,7 @@ function refVariants(theirRefs) {
   return [refs];
 }
 
-function adifRecord(qso, session, myRef, refsForRecord) {
+export function adifRecord(qso, session, myRef, refsForRecord) {
   var out = [];
 
   out.push(adifField('CALL', qso.call));
@@ -92,13 +93,13 @@ function adifRecord(qso, session, myRef, refsForRecord) {
   return out.filter(Boolean).join('');
 }
 
-function adifRecordsForQso(qso, session, myRef) {
+export function adifRecordsForQso(qso, session, myRef) {
   return refVariants(qso.theirRefs || []).map(function (refsForRecord) {
     return adifRecord(qso, session, myRef, refsForRecord);
   });
 }
 
-function buildAdif(session, qsos) {
+export function buildAdif(session, qsos) {
   var live = (qsos || []).filter(function (q) { return !q.deletedAt; }).slice();
   live.sort(function (a, b) {
     return String(a.dateUtc + a.timeOnUtc).localeCompare(String(b.dateUtc + b.timeOnUtc));
@@ -126,7 +127,7 @@ function buildAdif(session, qsos) {
   });
 }
 
-function buildTranscript(session, qsos, lines) {
+export function buildTranscript(session, qsos, lines) {
   var liveQsos = (qsos || []).filter(function (q) { return !q.deletedAt; });
   var payload = {
     schemaVersion: 1,
@@ -142,7 +143,7 @@ function buildTranscript(session, qsos, lines) {
   };
 }
 
-function lintRefs(session, qsos) {
+export function lintRefs(session, qsos) {
   var out = [];
   (session.myRefs || []).forEach(function (r) {
     if (!isValidRef(r.ref, r.type)) out.push({ where: 'My ref', ref: r.ref, type: r.type });

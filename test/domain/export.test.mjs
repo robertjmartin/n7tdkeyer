@@ -4,15 +4,13 @@
  * importers: a change in any byte fails the build until it is deliberate.
  */
 
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadPrototype } from './prototype.mjs';
+import { checkGolden, formatFiles } from './golden.mjs';
+import S from '../fixtures/scenarios.js';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { loadPrototype } = require('./prototype');
-const { checkGolden, formatFiles } = require('./golden');
-const S = require('../fixtures/scenarios');
-
-const X = loadPrototype();
+const X = await loadPrototype();
 
 test('ADIF for a POTA chase matches the golden master', () => {
   checkGolden('adif-pota-chase.txt', formatFiles(X.buildAdif(S.sessionPota, [S.qsoPota])));

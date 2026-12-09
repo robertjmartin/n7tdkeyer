@@ -37,9 +37,9 @@ test('a save writes a snapshot, not a live reference', async ({ page }) => {
   /* Save, then mutate the working copy before the async write runs. What was
    * saved is what must be persisted. */
   await page.evaluate(() => {
-    window.save();
-    window.db.qsos[0].call = 'MUTATED';
-    return window.repo.flush();
+    window.__logger.save();
+    window.__logger.db.qsos[0].call = 'MUTATED';
+    return window.__logger.flush();
   });
 
   await page.reload();
@@ -52,10 +52,11 @@ test('a save writes a snapshot, not a live reference', async ({ page }) => {
 test('pagehide asks the repository to drain', async ({ page }) => {
   const calls = await page.evaluate(() => {
     let count = 0;
-    const original = window.repo.flush;
-    window.repo.flush = function () {
+    const repo = window.__logger.repo;
+    const original = repo.flush;
+    repo.flush = function () {
       count += 1;
-      return original.call(window.repo);
+      return original.call(repo);
     };
     window.dispatchEvent(new Event('pagehide'));
     return count;

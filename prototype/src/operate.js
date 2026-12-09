@@ -1,10 +1,16 @@
+import { audioChipHtml, renderPlaybackBar } from './audio.js';
+import { keyer, keyerChipState, keyerMuteTyping } from './keyerlink.js';
+import { renderLinePane } from './linepane.js';
+import { deriveQso, source } from './parse.js';
+import { MACRO_LABELS, activeSession, db, sessionLines, ui } from './state.js';
+import { pinTranscriptToLatest, renderTranscript } from './transcript.js';
+import { $, esc, fmtTime } from './util.js';
+
 /* N7TD Logger — prototype operate.
  * Banner, station strip, QSO bar and macros.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function openDerived() {
+export function openDerived() {
   var session = activeSession();
   if (!session || !ui.openQso) return null;
   var opener = null;
@@ -20,7 +26,7 @@ function openDerived() {
   return deriveQso(opener, lines.slice(at + 1), session);
 }
 
-function renderOperate() {
+export function renderOperate() {
   var session = activeSession();
   $('#operateGate').hidden = !!session;
   $('#operateBody').hidden = !session;
@@ -35,7 +41,7 @@ function renderOperate() {
   renderLinePane();
 }
 
-function renderBanner() {
+export function renderBanner() {
   var qso = ui.openQso;
   $('#modeName').textContent = qso ? 'QSO' : 'CQ';
   var sub = qso ? (qso.call || '…') : '';
@@ -43,7 +49,7 @@ function renderBanner() {
   $('#modeSub').textContent = sub;
 }
 
-function renderStation() {
+export function renderStation() {
   var session = activeSession();
   if (!session) return;
   var refs = session.myRefs && session.myRefs.length
@@ -79,13 +85,13 @@ function renderStation() {
     audioChipHtml();
 }
 
-function provenance(source) {
+export function provenance(source) {
   if (!source) return '';
   if (source.opener || source.label) return 'the opening line';
   return (source.dir ? source.dir.toUpperCase() + ' ' : '') + fmtTime(source.ts);
 }
 
-function renderQsoBar() {
+export function renderQsoBar() {
   var bar = $('#qsoBar');
   if (!bar) return;
   if (!ui.openQso) {
@@ -132,7 +138,7 @@ function renderQsoBar() {
   pinTranscriptToLatest();
 }
 
-function renderMacros() {
+export function renderMacros() {
   var session = activeSession();
   var wrap = $('#macros');
   if (!session || !wrap) return;
@@ -147,27 +153,27 @@ function renderMacros() {
   wrap.innerHTML = html;
 }
 
-function updateComposer() {
+export function updateComposer() {
   var input = $('#input');
   if (!input) return;
   resetPill();
 }
 
-function focusInput() {
+export function focusInput() {
   keyerMuteTyping();
   if (!activeSession() || ui.screen !== 'operate' || ui.selectedLineId) return;
   var input = $('#input');
   if (input) input.focus({ preventScroll: true });
 }
 
-function resetPill() {
+export function resetPill() {
   var pill = $('#dirPill');
   if (!pill) return;
   pill.textContent = 'RX';
   pill.dataset.dir = 'RX';
 }
 
-function updatePill(ev) {
+export function updatePill(ev) {
   var pill = $('#dirPill');
   if (!pill || ui.screen !== 'operate' || !activeSession()) return;
   var dir = 'RX';

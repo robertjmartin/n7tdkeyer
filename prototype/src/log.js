@@ -1,10 +1,15 @@
+import { audioFactsText, audioQsoClipMs } from './audio.js';
+import { lintRefs } from './export.js';
+import { isValidRef, normalizeReport, parseRefs } from './parse.js';
+import { exportSession } from './sessions.js';
+import { activeSession, db, exportLabel, save, sessionQsos, sessionTitle, toast, ui } from './state.js';
+import { $, esc, fmtDuration, fmtStarted, nowIso } from './util.js';
+
 /* N7TD Logger — prototype log.
  * Summary, search, QSO edit/delete and ADIF export.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function currentLogList() {
+export function currentLogList() {
   var session = activeSession();
   if (!session) return [];
   var term = ($('#logSearch') && $('#logSearch').value || '').trim().toLowerCase();
@@ -18,7 +23,7 @@ function currentLogList() {
   });
 }
 
-function renderLog() {
+export function renderLog() {
   var session = activeSession();
   $('#logGate').hidden = !!session;
   $('#logBody').hidden = !session;
@@ -58,7 +63,7 @@ function renderLog() {
   renderLogTable();
 }
 
-function renderLogTable() {
+export function renderLogTable() {
   var session = activeSession();
   if (!session) return;
   var body = $('#qsoBody');
@@ -103,7 +108,7 @@ function renderLogTable() {
     : 'No QSOs in this session yet. Every transcript line is still here and stays out of the ADIF.';
 }
 
-function editFormHtml(q, session) {
+export function editFormHtml(q, session) {
   var refs = (q.theirRefs || []).map(function (r) { return r.ref; }).join(' ');
   return '<form class="edit-form" data-edit-id="' + esc(q.id) + '">' +
     '<div class="edit-grid">' +
@@ -122,7 +127,7 @@ function editFormHtml(q, session) {
   '</form>';
 }
 
-function saveQsoEdit(form) {
+export function saveQsoEdit(form) {
   var id = form.dataset.editId;
   var qso = null;
   for (var i = 0; i < db.qsos.length; i++) {
@@ -154,7 +159,7 @@ function saveQsoEdit(form) {
   toast('QSO updated.');
 }
 
-function deleteQso(id) {
+export function deleteQso(id) {
   var qso = null;
   for (var i = 0; i < db.qsos.length; i++) {
     if (db.qsos[i].id === id) { qso = db.qsos[i]; break; }
@@ -167,7 +172,7 @@ function deleteQso(id) {
   toast('QSO deleted — transcript lines stay.');
 }
 
-function exportActiveAdif() {
+export function exportActiveAdif() {
   var session = activeSession();
   if (!session) return;
   var lint = lintRefs(session, sessionQsos(session.id));

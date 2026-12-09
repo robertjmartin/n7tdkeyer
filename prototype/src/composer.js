@@ -1,10 +1,17 @@
+import { go } from './app.js';
+import { keyer, keyerChunks, keyerConnect, keyerConnected, keyerDisconnect, keyerEnqueue, keyerStopSend } from './keyerlink.js';
+import { findLineById } from './linepane.js';
+import { focusInput, openDerived, renderBanner, renderOperate, renderStation, resetPill, updateComposer } from './operate.js';
+import { deriveQso, extractCall, resolveMacro, source } from './parse.js';
+import { activeSession, db, save, sessionLines, toast, ui } from './state.js';
+import { commitLine, noticeLine, renderTranscript } from './transcript.js';
+import { $, compactTime, nowIso, uid } from './util.js';
+
 /* N7TD Logger — prototype composer.
  * Open and log QSOs, notes, macros and the simulated Keyer.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function act() {
+export function act() {
   var session = activeSession();
   if (!session) {
     toast('No session — enter one on Sessions.');
@@ -37,7 +44,7 @@ function act() {
   logQso();
 }
 
-function logQso() {
+export function logQso() {
   var session = activeSession();
   if (!session || !ui.openQso) return;
   var opener = null;
@@ -133,7 +140,7 @@ function logQso() {
  * this went out, not this was typed and handed over. Sends queue: the Keyer
  * holds a buffer of them and keys one at a time, so several TX lines can be in
  * flight at once and each keeps its own ink. */
-function sendText(text, source) {
+export function sendText(text, source) {
   var session = activeSession();
   if (!session) {
     toast('No session — enter one on Sessions.');
@@ -182,7 +189,7 @@ function sendText(text, source) {
   return true;
 }
 
-function stopSend() {
+export function stopSend() {
   if (!ui.sending) return false;
   var lineId = ui.sending.lineId;
   keyerStopSend();
@@ -197,7 +204,7 @@ function stopSend() {
   return true;
 }
 
-function sendTyped() {
+export function sendTyped() {
   var input = $('#input');
   var text = input.value.trim();
   if (!text) {
@@ -213,11 +220,11 @@ function sendTyped() {
   }
 }
 
-function renderComposerOnly() {
+export function renderComposerOnly() {
   updateComposer();
 }
 
-function sendNote() {
+export function sendNote() {
   var input = $('#input');
   var text = input.value.trim();
   if (!text) {
@@ -229,7 +236,7 @@ function sendNote() {
   focusInput();
 }
 
-function sendMacro(index) {
+export function sendMacro(index) {
   var session = activeSession();
   if (!session) {
     toast('No session — enter one on Sessions.');
@@ -253,7 +260,7 @@ function sendMacro(index) {
   focusInput();
 }
 
-function toggleKeyer() {
+export function toggleKeyer() {
   if (keyer.adapter) {
     keyerDisconnect();
     focusInput();
@@ -276,7 +283,7 @@ function toggleKeyer() {
   focusInput();
 }
 
-function commitRx() {
+export function commitRx() {
   var input = $('#input');
   if (!input) return;
   commitLine('rx', input.value, 'typed');

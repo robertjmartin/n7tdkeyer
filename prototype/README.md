@@ -4,17 +4,38 @@ Notes and implementation details for this prototype live here.
 
 ## Run it
 
-Serve the folder over HTTP from this directory:
+The page is a set of ES modules in `src/` with no runtime dependencies. Use
+Vite for development:
 
 ```sh
-python3 -m http.server 8000
+npm install      # once: dev tooling only
+npm run dev      # http://127.0.0.1:8137/
 ```
 
-Then open <http://localhost:8000/>.
+`python3 -m http.server 8000` from this directory also works — the modules load
+as they are. The app is never opened as a `file://` page: IndexedDB (the local
+log store) is restricted on `file://` origins in most browsers.
 
-Serve it rather than opening `index.html` as a file: IndexedDB (the local log
-store) is restricted on `file://` origins in most browsers. No build step and no
-runtime dependencies are needed.
+`npm run build` writes a static, tree-shaken bundle to `dist/` (about 32 kB
+gzipped) that runs from any static server. `main.js` boots the app and is the
+only module the page loads by name.
+
+```
+src/
+  main.js          entry: boots, and exposes the handle the tests use
+  app.js           screens and boot (the only module that replaces `db`)
+  state.js         working copy, defaults, repository handle, session lookup
+  repository.js    IndexedDB log store with diff-and-commit
+  serial.js        the Keyer transport seam and its frame codec
+  keyerlink.js     the Keyer protocol and send queue
+  parse.js         calls, refs, reports, grid, derivation
+  export.js        ADIF, transcript sidecar, ref lint
+  audio.js         recording, playback, take storage
+  operate/transcript/linepane/composer/sessions/log/settings/diagnostics
+                   the screens and their components
+  events.js        global event binding
+  util.js          formatting, escaping, downloads
+```
 
 ## Behaviour tests
 
@@ -28,7 +49,7 @@ npm run test:ui      # the real page in headless Chromium: keyboard, focus, Keye
 npm run test:all     # both
 ```
 
-`npm test` loads the prototype's own `js/` files into a Node VM, so it tests the
+`npm test` imports the prototype's own `src/` modules into Node, so it tests the
 shipped code rather than a copy. ADIF and sidecar output is compared byte for
 byte against `test/fixtures/golden/`; regenerate deliberately with
 `npm run test:update` and review the diff.
@@ -129,7 +150,7 @@ copy them back with `scp` if you want to view them locally.
 
 ## Session audio
 
-Recording is real, not simulated. `js/audio.js` calls `getUserMedia` with
+Recording is real, not simulated. `src/audio.js` calls `getUserMedia` with
 echo cancellation, noise suppression and AGC switched off, routes the stream
 through an `AudioContext` so line offsets come from the audio clock, and feeds
 `MediaRecorder` Opus in WebM at about 10 kbps in one-second chunks. Audio lives
@@ -170,14 +191,15 @@ chromium --headless --disable-gpu --remote-debugging-port=9222 \
   --window-size=1280,900 http://localhost:8000/
 ```
 
-Then read `audioState.status`, `audioState.takes`, `db.qsos[0].audio` and
-`db.lines` over `Runtime.evaluate`, as in the screenshot harness above.
+Then read the state through the module handle: `window.__logger.db.lines`,
+`__logger.db.qsos`, and the audio state exported by `src/audio.js`, over
+`Runtime.evaluate`, as in the screenshot harness above.
 
 ## The Keyer link
 
-The Keyer is a real serial link, not a stand-in. `js/serial.js` is the only
+The Keyer is a real serial link, not a stand-in. `src/serial.js` is the only
 place that touches `navigator.serial`, and it carries bytes plus the frame
-codec: `0x7E | OP | LEN | payload | CRC8`. `js/keyerlink.js` names the opcodes
+codec: `0x7E | OP | LEN | payload | CRC8`. `src/keyerlink.js` names the opcodes
 and speaks [`keyer_protocol_v2.md`](../keyer_protocol_v2.md) over it. The
 simulated adapter decodes and answers the same frames `core/dispatch.cpp`
 does, so the page works and the app's own decoder is exercised without

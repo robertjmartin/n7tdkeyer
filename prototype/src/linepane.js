@@ -1,25 +1,32 @@
+import { lineHasAudio } from './audio.js';
+import { sendText } from './composer.js';
+import { keyer, keyerConnected, keyerLineInkHtml, keyerMuteTyping } from './keyerlink.js';
+import { focusInput, renderOperate } from './operate.js';
+import { deriveQso, extractCall } from './parse.js';
+import { activeSession, db, save, sessionLines, toast, ui } from './state.js';
+import { correctionRoot, renderTranscript } from './transcript.js';
+import { $, esc, fmtTime, nowIso, uid } from './util.js';
+
 /* N7TD Logger — prototype line review.
  * Select a transcript line, show its details in place of the macros and
  * composer, and edit or delete RX lines in place. Classic script; shares
  * globals with the other files. */
 
-'use strict';
-
-function findLineById(id) {
+export function findLineById(id) {
   for (var i = 0; i < db.lines.length; i++) {
     if (db.lines[i].id === id) return db.lines[i];
   }
   return null;
 }
 
-function lineIndexOf(lines, line) {
+export function lineIndexOf(lines, line) {
   for (var i = 0; i < lines.length; i++) {
     if (lines[i].id === line.id) return i;
   }
   return -1;
 }
 
-function liveQso(id) {
+export function liveQso(id) {
   for (var i = 0; i < db.qsos.length; i++) {
     if (db.qsos[i].id === id && !db.qsos[i].deletedAt) return db.qsos[i];
   }
@@ -27,14 +34,14 @@ function liveQso(id) {
 }
 
 /* The logged QSO ending right before this line, if the line follows one. */
-function previousQsoFor(lines, index) {
+export function previousQsoFor(lines, index) {
   if (index <= 0) return null;
   var prev = lines[index - 1];
   return prev.qsoId ? liveQso(prev.qsoId) : null;
 }
 
 /* Drop placeholders left behind when a new note is closed without typing. */
-function pruneEmptyNotes(keepId) {
+export function pruneEmptyNotes(keepId) {
   var session = activeSession();
   if (!session) return false;
   var removed = false;
@@ -48,21 +55,21 @@ function pruneEmptyNotes(keepId) {
   return removed;
 }
 
-function isLastOfQso(lines, index) {
+export function isLastOfQso(lines, index) {
   var line = lines[index];
   if (!line || !line.qsoId) return false;
   var next = lines[index + 1];
   return !next || next.qsoId !== line.qsoId;
 }
 
-function selectedLine() {
+export function selectedLine() {
   var session = activeSession();
   if (!session || !ui.selectedLineId) return null;
   var line = findLineById(ui.selectedLineId);
   return line && line.sessionId === session.id ? line : null;
 }
 
-function selectLine(id) {
+export function selectLine(id) {
   var session = activeSession();
   if (!session) return;
   var line = findLineById(id);
@@ -80,7 +87,7 @@ function selectLine(id) {
   scrollSelectedIntoView();
 }
 
-function stepSelection(delta) {
+export function stepSelection(delta) {
   var session = activeSession();
   if (!session) return;
   var lines = sessionLines(session.id);
@@ -116,7 +123,7 @@ function stepSelection(delta) {
  * so the line can be edited without reaching for a pointer. The caret always
  * lands at the end of the line — ready to append, and the same position no
  * matter which arrow brought you here. */
-function focusLinePane() {
+export function focusLinePane() {
   keyerMuteTyping();
   var textarea = $('#lineText');
   if (textarea) {
@@ -135,7 +142,7 @@ function focusLinePane() {
   return false;
 }
 
-function clearLineSelection() {
+export function clearLineSelection() {
   if (pruneEmptyNotes(null)) save();
   ui.selectedLineId = null;
   ui.paneLineId = null;
@@ -145,7 +152,7 @@ function clearLineSelection() {
   focusInput();
 }
 
-function scrollSelectedIntoView() {
+export function scrollSelectedIntoView() {
   var li = $('#transcript .line.is-selected');
   if (!li) return;
   try {
@@ -155,7 +162,7 @@ function scrollSelectedIntoView() {
   }
 }
 
-function renderLinePane(force) {
+export function renderLinePane(force) {
   var pane = $('#linePane');
   if (!pane) return;
   var line = selectedLine();
@@ -269,7 +276,7 @@ function renderLinePane(force) {
 /* An RX correction is appended, never written over the line it corrects: it
  * keeps that line's span, so the audio that was heard is still the audio the
  * correction points at. `applyToQso` also re-derives a logged QSO. */
-function saveLineEdit(applyToQso) {
+export function saveLineEdit(applyToQso) {
   var line = selectedLine();
   if (!line || (line.dir !== 'rx' && line.dir !== 'nt')) return;
   var textarea = $('#lineText');
@@ -341,7 +348,7 @@ function saveLineEdit(applyToQso) {
 /* The Log's ordinary edit path, reached from a correction: the QSO is
  * re-derived from its own lines, so the record changes as a record, not as a
  * side effect of a transcript line. */
-function rederiveLoggedQso(qsoId) {
+export function rederiveLoggedQso(qsoId) {
   var session = activeSession();
   var qso = liveQso(qsoId);
   if (!session || !qso) return false;
@@ -367,7 +374,7 @@ function rederiveLoggedQso(qsoId) {
   return true;
 }
 
-function deleteSelectedLine() {
+export function deleteSelectedLine() {
   var line = selectedLine();
   if (!line) return;
   if (line.dir !== 'rx' && line.dir !== 'nt') {
@@ -384,7 +391,7 @@ function deleteSelectedLine() {
   toast('Line deleted.');
 }
 
-function convertSelectedToTx() {
+export function convertSelectedToTx() {
   var line = selectedLine();
   if (!line || line.dir !== 'rx') return;
   var session = activeSession();
@@ -420,7 +427,7 @@ function convertSelectedToTx() {
 }
 
 /* Add a note line right after the selected one; it joins that line's QSO. */
-function insertNoteAfterSelected() {
+export function insertNoteAfterSelected() {
   var line = selectedLine();
   var session = activeSession();
   if (!line || !session) return;
@@ -448,7 +455,7 @@ function insertNoteAfterSelected() {
   focusLinePane();
 }
 
-function addSelectedToPreviousQso() {
+export function addSelectedToPreviousQso() {
   var line = selectedLine();
   if (!line) return;
   var session = activeSession();
@@ -472,7 +479,7 @@ function addSelectedToPreviousQso() {
   toast('Added to QSO ' + (qso.call || '') + '.');
 }
 
-function removeSelectedFromQso() {
+export function removeSelectedFromQso() {
   var line = selectedLine();
   if (!line) return;
   var session = activeSession();
@@ -494,7 +501,7 @@ function removeSelectedFromQso() {
   toast('Removed from the QSO.');
 }
 
-function convertSelectedToQsoStart() {
+export function convertSelectedToQsoStart() {
   var line = selectedLine();
   if (!line) return;
   var session = activeSession();

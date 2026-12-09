@@ -2,21 +2,19 @@
  * Pure: no DOM, no storage, no network. Callsigns, reports, refs,
  * state, grid, the derived QSO and macro tokens. */
 
-'use strict';
+export var POTA_RE = /^[A-Z]{1,3}-[0-9]{1,4}$/;
+export var SOTA_RE = /^[A-Z0-9]{1,4}\/[A-Z0-9]{1,4}-[0-9]{3}$/;
+export var CALL_RE = /^[A-Z]{1,2}[0-9][A-Z]{1,4}$/;
+export var REPORT_RE = /^[1-5][1-9N][1-9N]$/;
+export var GRID_RE = /^[A-R]{2}[0-9]{2}([A-X]{2})?$/;
 
-var POTA_RE = /^[A-Z]{1,3}-[0-9]{1,4}$/;
-var SOTA_RE = /^[A-Z0-9]{1,4}\/[A-Z0-9]{1,4}-[0-9]{3}$/;
-var CALL_RE = /^[A-Z]{1,2}[0-9][A-Z]{1,4}$/;
-var REPORT_RE = /^[1-5][1-9N][1-9N]$/;
-var GRID_RE = /^[A-R]{2}[0-9]{2}([A-X]{2})?$/;
-
-var STATES = new Set((
+export var STATES = new Set((
   'AL AK AZ AR CA CO CT DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO ' +
   'MS MT NC ND NE NH NJ NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI ' +
   'WV WY DC'
 ).split(' '));
 
-function tokenize(text) {
+export function tokenize(text) {
   return String(text == null ? '' : text)
     .toUpperCase()
     .split(/\s+/)
@@ -24,21 +22,21 @@ function tokenize(text) {
     .filter(Boolean);
 }
 
-function refType(value) {
+export function refType(value) {
   var v = String(value || '').toUpperCase();
   if (POTA_RE.test(v)) return 'POTA';
   if (SOTA_RE.test(v)) return 'SOTA';
   return null;
 }
 
-function isValidRef(value, type) {
+export function isValidRef(value, type) {
   var v = String(value || '').toUpperCase();
   if (type === 'POTA') return POTA_RE.test(v);
   if (type === 'SOTA') return SOTA_RE.test(v);
   return POTA_RE.test(v) || SOTA_RE.test(v);
 }
 
-function extractCall(text, myCall) {
+export function extractCall(text, myCall) {
   var mine = String(myCall || '').toUpperCase();
   var tokens = tokenize(text);
   for (var i = 0; i < tokens.length; i++) {
@@ -47,7 +45,7 @@ function extractCall(text, myCall) {
   return null;
 }
 
-function findReport(text) {
+export function findReport(text) {
   var tokens = tokenize(text);
   for (var i = 0; i < tokens.length; i++) {
     if (REPORT_RE.test(tokens[i])) return tokens[i];
@@ -55,13 +53,13 @@ function findReport(text) {
   return null;
 }
 
-function normalizeReport(raw) {
+export function normalizeReport(raw) {
   var value = String(raw == null ? '' : raw).toUpperCase().replace(/N/g, '9');
   if (REPORT_RE.test(value)) return value;
   return String(raw == null ? '' : raw).toUpperCase();
 }
 
-function stateAfterReport(text) {
+export function stateAfterReport(text) {
   var tokens = tokenize(text);
   var at = -1;
   for (var i = 0; i < tokens.length; i++) {
@@ -74,7 +72,7 @@ function stateAfterReport(text) {
   return null;
 }
 
-function stateAnywhere(text) {
+export function stateAnywhere(text) {
   var tokens = tokenize(text);
   for (var i = 0; i < tokens.length; i++) {
     if (STATES.has(tokens[i])) return tokens[i];
@@ -82,7 +80,7 @@ function stateAnywhere(text) {
   return null;
 }
 
-function findGrid(text) {
+export function findGrid(text) {
   var tokens = tokenize(text);
   for (var i = 0; i < tokens.length; i++) {
     if (GRID_RE.test(tokens[i])) return tokens[i];
@@ -90,7 +88,7 @@ function findGrid(text) {
   return null;
 }
 
-function parseTheirRefs(text, myRefs) {
+export function parseTheirRefs(text, myRefs) {
   var mine = new Set((myRefs || []).map(function (r) { return String(r.ref || '').toUpperCase(); }));
   var out = [];
   tokenize(text).forEach(function (token) {
@@ -104,7 +102,7 @@ function parseTheirRefs(text, myRefs) {
   return out;
 }
 
-function parseRefs(text, fallbackType) {
+export function parseRefs(text, fallbackType) {
   var out = [];
   tokenize(text).forEach(function (token) {
     var type = refType(token) || fallbackType || 'POTA';
@@ -115,7 +113,7 @@ function parseRefs(text, fallbackType) {
   return out;
 }
 
-function source(line, opener) {
+export function source(line, opener) {
   return {
     lineId: line.id,
     ts: line.startedAt,
@@ -125,7 +123,7 @@ function source(line, opener) {
   };
 }
 
-function deriveQso(opener, after, session) {
+export function deriveQso(opener, after, session) {
   session = session || {};
   var myRefs = session.myRefs || [];
   var call = extractCall(opener.text, session.myCall);
@@ -210,7 +208,7 @@ function deriveQso(opener, after, session) {
   };
 }
 
-function resolveMacro(text, ctx) {
+export function resolveMacro(text, ctx) {
   ctx = ctx || {};
   var values = {
     call: ctx.call || '?',

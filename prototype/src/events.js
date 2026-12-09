@@ -1,10 +1,21 @@
+import { go } from './app.js';
+import { audioCorrect, audioMarkRxStart, audioPause, audioPlayLine, audioPlayQso, audioReplaySelected, audioReviewMove, audioReviewToggle, audioSetCursor, audioStart, audioState, audioStop, lineHasAudio, toggleAudio } from './audio.js';
+import { act, commitRx, sendMacro, sendNote, sendTyped, stopSend, toggleKeyer } from './composer.js';
+import { handleDiagCommand, renderDiagnostics } from './diagnostics.js';
+import { keyerMuteTyping, togglePaddleMute } from './keyerlink.js';
+import { addSelectedToPreviousQso, clearLineSelection, convertSelectedToQsoStart, convertSelectedToTx, deleteSelectedLine, findLineById, insertNoteAfterSelected, liveQso, removeSelectedFromQso, saveLineEdit, selectLine, selectedLine, stepSelection } from './linepane.js';
+import { deleteQso, exportActiveAdif, renderLogTable, saveQsoEdit } from './log.js';
+import { focusInput, resetPill, updatePill } from './operate.js';
+import { armDeleteSession, enterSession, exportSession, renderExportNudge, startSession, updateRefHint } from './sessions.js';
+import { bindSettings } from './settings.js';
+import { activeSession, db, save, sessionById, ui } from './state.js';
+import { $, nowIso } from './util.js';
+
 /* N7TD Logger — prototype events.
  * Tabs, keyboard, screens, input and Settings.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function bindGlobalEvents() {
+export function bindGlobalEvents() {
   $('#tabs').addEventListener('click', function (ev) {
     var tab = ev.target.closest('.tab');
     if (tab) go(tab.dataset.screen);

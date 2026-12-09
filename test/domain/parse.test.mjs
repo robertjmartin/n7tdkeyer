@@ -4,15 +4,13 @@
  * the prototype's own parse.js inside a Node VM (see ./prototype.js).
  */
 
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadPrototype } from './prototype.mjs';
+import { checkGolden } from './golden.mjs';
+import S from '../fixtures/scenarios.js';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { loadPrototype } = require('./prototype');
-const { checkGolden } = require('./golden');
-const S = require('../fixtures/scenarios');
-
-const P = loadPrototype();
+const P = await loadPrototype();
 
 /* Values cross a VM boundary; compare plain data, not foreign prototypes. */
 function plain(value) { return JSON.parse(JSON.stringify(value)); }

@@ -2,55 +2,53 @@
  * DOM lookup, ids, UTC formatting, escaping and downloads. Classic
  * scripts with no build step, so these declarations are globals. */
 
-'use strict';
+export function $(sel) { return document.querySelector(sel); }
 
-function $(sel) { return document.querySelector(sel); }
+export function $$(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
 
-function $$(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+export function clone(value) { return JSON.parse(JSON.stringify(value)); }
 
-function clone(value) { return JSON.parse(JSON.stringify(value)); }
-
-function uid() {
+export function uid() {
   if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
 }
 
-function nowIso() { return new Date().toISOString(); }
+export function nowIso() { return new Date().toISOString(); }
 
-function pad2(n) { return n < 10 ? '0' + n : String(n); }
+export function pad2(n) { return n < 10 ? '0' + n : String(n); }
 
-function fmtTime(iso) {
+export function fmtTime(iso) {
   var d = new Date(iso);
   if (isNaN(d.getTime())) return '--:--:--';
   return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
 }
 
-function fmtDateTime(iso) {
+export function fmtDateTime(iso) {
   var d = new Date(iso);
   if (isNaN(d.getTime())) return '—';
   return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) +
     ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
 }
 
-function fmtStarted(iso) {
+export function fmtStarted(iso) {
   var d = new Date(iso);
   if (isNaN(d.getTime())) return '—';
   return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) +
     ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + 'Z';
 }
 
-function compactTime(iso) {
+export function compactTime(iso) {
   var d = new Date(iso);
   return pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + pad2(d.getUTCSeconds());
 }
 
-function esc(value) {
+export function esc(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
 }
 
-function downloadBlob(name, blob) {
+export function downloadBlob(name, blob) {
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
   a.href = url;
@@ -61,11 +59,11 @@ function downloadBlob(name, blob) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
 }
 
-function download(name, content, type) {
+export function download(name, content, type) {
   downloadBlob(name, new Blob([content], { type: type || 'text/plain;charset=utf-8' }));
 }
 
-function fmtDuration(ms) {
+export function fmtDuration(ms) {
   var total = Math.max(0, Math.round(Number(ms) || 0) / 1000);
   var h = Math.floor(total / 3600);
   var m = Math.floor((total % 3600) / 60);
@@ -74,7 +72,7 @@ function fmtDuration(ms) {
   return m + ':' + pad2(s);
 }
 
-function fmtBytes(bytes) {
+export function fmtBytes(bytes) {
   var n = Number(bytes) || 0;
   if (n <= 0) return '0 MB';
   if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';

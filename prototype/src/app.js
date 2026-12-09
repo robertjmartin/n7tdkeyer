@@ -1,10 +1,21 @@
-/* N7TD Logger — prototype entry point.
- * Screen navigation and boot. Loaded last; the other files share
- * the globals declared here and in the screen modules. */
+/* N7TD Logger — entry orchestration.
+ * Screen navigation and boot. The only module that replaces the working copy,
+ * and it does so through state.js's setters. */
 
-'use strict';
+import { audioHydrate, audioRefreshDevices, audioSweep, renderAudioSettings } from './audio.js';
+import { renderDiagnostics } from './diagnostics.js';
+import { bindGlobalEvents } from './events.js';
+import { renderLog } from './log.js';
+import { focusInput, renderOperate } from './operate.js';
+import { renderSessions } from './sessions.js';
+import { buildMacroEditors, renderSettings } from './settings.js';
+import {
+  SCREENS, activeSession, applyTheme, clearLegacyDb, db, normalizeDb, readLegacyDb,
+  repo, setBooted, setDb, setPersistenceReady, setStoragePersisted, toast, ui
+} from './state.js';
+import { $, $$ } from './util.js';
 
-function go(screen) {
+export function go(screen) {
   if (SCREENS.indexOf(screen) === -1) return;
   ui.screen = screen;
   $$('.screen').forEach(function (el) {
@@ -26,24 +37,22 @@ function go(screen) {
 /* logger.md requires the log to be kept as persistent storage where the
  * browser allows it. Ask once per boot and report the answer in Diagnostics;
  * a refusal is not an error, the log still works. */
-var storagePersisted = null;
-
-function requestPersistentStorage() {
+export function requestPersistentStorage() {
   if (!navigator.storage || !navigator.storage.persist) return;
   navigator.storage.persisted()
     .then(function (already) { return already || navigator.storage.persist(); })
     .then(function (granted) {
-      storagePersisted = !!granted;
+      setStoragePersisted(!!granted);
       if (ui.screen === 'diagnostics') renderDiagnostics();
     })
     .catch(function () { /* the log still works without it */ });
 }
 
-function finishBoot() {
+export function finishBoot() {
   applyTheme();
   if (!activeSession()) db.activeSessionId = null;
   ui.screen = activeSession() ? 'operate' : 'sessions';
-  booted = true;
+  setBooted(true);
   buildMacroEditors();
   bindGlobalEvents();
   go(ui.screen);
@@ -59,13 +68,13 @@ function finishBoot() {
   document.documentElement.dataset.loggerReady = '1';
 }
 
-function boot() {
+export function boot() {
   var legacy = readLegacyDb();
 
   return repo.open()
     .then(function () { return repo.load(); })
     .then(function (snapshot) {
-      persistenceReady = true;
+      setPersistenceReady(true);
       var hasLog = !!(snapshot && (
         (snapshot.sessions && snapshot.sessions.length) ||
         (snapshot.qsos && snapshot.qsos.length) ||
@@ -73,19 +82,19 @@ function boot() {
       ));
 
       if (snapshot && (!legacy || hasLog)) {
-        db = normalizeDb(snapshot);
+        setDb(normalizeDb(snapshot));
         clearLegacyDb();
       } else if (legacy) {
-        db = normalizeDb(legacy);
+        setDb(normalizeDb(legacy));
         return repo.save(db).then(clearLegacyDb);
       } else {
-        db = normalizeDb(snapshot);
+        setDb(normalizeDb(snapshot));
       }
     })
     .catch(function (err) {
       console.error(err);
-      if (legacy) db = normalizeDb(legacy);
-      persistenceReady = false;
+      if (legacy) setDb(normalizeDb(legacy));
+      setPersistenceReady(false);
       toast('Local database unavailable — this session works, but it will not persist.');
     })
     .then(finishBoot);

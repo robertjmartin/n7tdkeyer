@@ -1,17 +1,22 @@
+import { audioRxSpan, lineHasAudio } from './audio.js';
+import { keyerLineInkHtml } from './keyerlink.js';
+import { findLineById } from './linepane.js';
+import { renderBanner, renderQsoBar, resetPill } from './operate.js';
+import { activeSession, db, save, sessionLines, ui } from './state.js';
+import { $, esc, fmtTime, nowIso, uid } from './util.js';
+
 /* N7TD Logger — prototype transcript.
  * Append a line, render the capped window, follow lateness.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
 /* The list is not a live region: a re-render would re-announce the whole
  * window. One hidden status line speaks only the line that just arrived. */
-var announcedSessionId = null;
-var announcedLineId = null;
+export var announcedSessionId = null;
+export var announcedLineId = null;
 
 /* The app speaking for itself, never traffic: no source tag, no audio span,
  * never parsed, never in a QSO, never uppercased. */
-function noticeLine(text) {
+export function noticeLine(text) {
   var session = activeSession();
   if (!session || !String(text || '').trim()) return null;
   var now = nowIso();
@@ -33,7 +38,7 @@ function noticeLine(text) {
 }
 
 /* The record the correction chain ends at, for showing what was first heard. */
-function correctionRoot(line) {
+export function correctionRoot(line) {
   var root = line;
   for (var guard = 0; guard < 64 && root && root.revises; guard++) {
     root = findLineById(root.revises);
@@ -41,7 +46,7 @@ function correctionRoot(line) {
   return root && root !== line ? root : null;
 }
 
-function commitLine(dir, text, src) {
+export function commitLine(dir, text, src) {
   var session = activeSession();
   if (!session) return null;
   var value = String(text == null ? '' : text).trim();
@@ -77,7 +82,7 @@ function commitLine(dir, text, src) {
   return line;
 }
 
-function renderTranscript() {
+export function renderTranscript() {
   var session = activeSession();
   var list = $('#transcript');
   if (!session || !list) return;
@@ -176,7 +181,7 @@ function renderTranscript() {
 
 /* Entering a session is not news, so the region is primed silently; after
  * that only a line that was not there before is spoken. */
-function announceNewest(sessionId, visible) {
+export function announceNewest(sessionId, visible) {
   var newest = visible.length ? visible[visible.length - 1] : null;
   if (announcedSessionId !== sessionId) {
     announcedSessionId = sessionId;
@@ -192,7 +197,7 @@ function announceNewest(sessionId, visible) {
     : newest.dir.toUpperCase() + ' ' + newest.text;
 }
 
-function pinTranscriptToLatest() {
+export function pinTranscriptToLatest() {
   var list = $('#transcript');
   if (!list || !ui.follow) return;
   list.scrollTop = list.scrollHeight;

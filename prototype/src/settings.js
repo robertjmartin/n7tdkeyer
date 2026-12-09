@@ -1,10 +1,15 @@
+import { audioDeleteSessionAudio, audioDeleteTake, audioEndTake, audioRequestPermission, audioState, audioTest, renderAudioSettings } from './audio.js';
+import { stopSend } from './composer.js';
+import { USB_PORT, keyer, keyerConnect, keyerDisconnect, keyerSetting } from './keyerlink.js';
+import { renderMacros } from './operate.js';
+import { COLOR_KEYS, DEFAULT_SETTINGS, activeSession, applyTheme, db, safeColor, save, toast, ui } from './state.js';
+import { $, esc } from './util.js';
+
 /* N7TD Logger — prototype settings.
  * Render the controls and bind changes to state.
  * Classic script; shares globals with the other files. */
 
-'use strict';
-
-function buildMacroEditors() {
+export function buildMacroEditors() {
   var wrap = $('#macroEditors');
   if (!wrap) return;
   var html = '';
@@ -32,12 +37,12 @@ function buildMacroEditors() {
 
 /* Farnsworth is written as a speed, with `off` for the byte that means no
  * stretching, so the control and the Keyer's CFG read back the same thing. */
-function farnsworthLabel(value) {
+export function farnsworthLabel(value) {
   var wpm = Number(value);
   return wpm > 0 ? wpm + ' WPM' : 'off';
 }
 
-function renderSettings() {
+export function renderSettings() {
   var s = db.settings;
   $('#sCall').value = s.myCall;
   $('#sBand').value = s.band;
@@ -65,7 +70,7 @@ function renderSettings() {
   renderAudioSettings();
 }
 
-function keyerBadgeText() {
+export function keyerBadgeText() {
   if (!db.settings.keyerPort) return 'typing only';
   var kind = db.settings.keyerPort === USB_PORT ? 'usb' : 'simulated';
   if (keyer.state === 'ready') return kind + ' · ready';
@@ -74,7 +79,7 @@ function keyerBadgeText() {
   return kind + ' · not connected';
 }
 
-function bindSettings() {
+export function bindSettings() {
   $('#sCall').addEventListener('input', function (ev) {
     ev.target.value = ev.target.value.toUpperCase();
     db.settings.myCall = ev.target.value.trim();

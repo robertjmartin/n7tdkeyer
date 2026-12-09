@@ -1,13 +1,15 @@
-/* N7TD Logger — prototype defaults and local state.
- * Settings, the in-memory working copy, the repository handle and
- * session lookup. Repository.js loads first. */
+/* N7TD Logger — defaults and local state.
+ * Settings, the in-memory working copy, the repository handle and session
+ * lookup. The working copy is a live binding: modules import `db` and read
+ * whatever it currently is, and only this module may replace it. */
 
-'use strict';
+import { LoggerRepository } from './repository.js';
+import { $, clone, fmtStarted } from './util.js';
 
-var LEGACY_KEY = 'n7td-logger-prototype-v1';
-var SCREENS = ['operate', 'sessions', 'log', 'settings', 'diagnostics'];
-var MACRO_LABELS = ['CQ', '599 BK', 'TU QRZ', '73', 'QRL?', 'AGN?', 'QRS', 'QSY'];
-var DEFAULT_MACROS = {
+export const LEGACY_KEY = 'n7td-logger-prototype-v1';
+export const SCREENS = ['operate', 'sessions', 'log', 'settings', 'diagnostics'];
+export const MACRO_LABELS = ['CQ', '599 BK', 'TU QRZ', '73', 'QRL?', 'AGN?', 'QRS', 'QSY'];
+export const DEFAULT_MACROS = {
   POTA: [
     'CQ POTA CQ POTA DE <mycall> <mycall> K',
     '<call> 599 599 BK',
@@ -29,7 +31,7 @@ var DEFAULT_MACROS = {
     'PSE QSY <freq>'
   ]
 };
-var DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
   myCall: 'N7TD',
   band: '20m',
   freqKhz: 14063,
@@ -50,15 +52,16 @@ var DEFAULT_SETTINGS = {
   macros: DEFAULT_MACROS
 };
 
-var COLOR_KEYS = ['qsoBg', 'txColor', 'rxColor', 'ntColor'];
-var COLOR_VARS = { qsoBg: '--qso-bg', txColor: '--tx-text', rxColor: '--rx-text', ntColor: '--nt-text' };
+export const COLOR_KEYS = ['qsoBg', 'txColor', 'rxColor', 'ntColor'];
+export const COLOR_VARS = { qsoBg: '--qso-bg', txColor: '--tx-text', rxColor: '--rx-text', ntColor: '--nt-text' };
 
-var repo = new window.LoggerRepository();
-var persistenceReady = false;
-var booted = false;
-var storageErrorShown = false;
-var db = freshDb();
-var ui = {
+export const repo = new LoggerRepository();
+export let persistenceReady = false;
+export let booted = false;
+export let storagePersisted = null;
+let storageErrorShown = false;
+export let db = freshDb();
+export const ui = {
   screen: 'sessions',
   openQso: null,
   sending: null,
@@ -76,6 +79,12 @@ var ui = {
   toastTimer: null
 };
 
+/* Only this module replaces the working copy; everyone else mutates it. */
+export function setDb(next) { db = next; }
+export function setBooted(value) { booted = value; }
+export function setPersistenceReady(value) { persistenceReady = value; }
+export function setStoragePersisted(value) { storagePersisted = value; }
+
 repo.onError = function (err) {
   if (storageErrorShown) return;
   storageErrorShown = true;
@@ -83,18 +92,18 @@ repo.onError = function (err) {
   toast('Could not save to IndexedDB — the log is in memory for this session.');
 };
 
-function safeColor(value, fallback) {
+export function safeColor(value, fallback) {
   return /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : fallback;
 }
 
-function applyTheme() {
+export function applyTheme() {
   var root = document.documentElement.style;
   COLOR_KEYS.forEach(function (key) {
     root.setProperty(COLOR_VARS[key], safeColor(db.settings && db.settings[key], DEFAULT_SETTINGS[key]));
   });
 }
 
-function freshDb() {
+export function freshDb() {
   return {
     version: 1,
     sessions: [],
@@ -107,7 +116,7 @@ function freshDb() {
   };
 }
 
-function normalizeDb(raw) {
+export function normalizeDb(raw) {
   var db = freshDb();
   if (!raw || typeof raw !== 'object') return db;
   if (Array.isArray(raw.sessions)) db.sessions = raw.sessions;
@@ -151,7 +160,7 @@ function normalizeDb(raw) {
   return db;
 }
 
-function readLegacyDb() {
+export function readLegacyDb() {
   try {
     var raw = localStorage.getItem(LEGACY_KEY);
     if (!raw) return null;
@@ -161,11 +170,11 @@ function readLegacyDb() {
   }
 }
 
-function clearLegacyDb() {
+export function clearLegacyDb() {
   try { localStorage.removeItem(LEGACY_KEY); } catch (err) { /* ignore */ }
 }
 
-function save() {
+export function save() {
   if (!booted || !persistenceReady) return;
   /* The repository hashes and writes this later, in an async flush, so it must
    * not be handed the live working copy: a mutation between this call and the
@@ -180,7 +189,7 @@ window.addEventListener('pagehide', function () {
   if (persistenceReady) repo.flush();
 });
 
-function toast(message) {
+export function toast(message) {
   var el = $('#toast');
   if (!el) return;
   el.textContent = message;
@@ -189,7 +198,7 @@ function toast(message) {
   ui.toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
 }
 
-function activeSession() {
+export function activeSession() {
   if (!db.activeSessionId) return null;
   for (var i = 0; i < db.sessions.length; i++) {
     var s = db.sessions[i];
@@ -198,7 +207,7 @@ function activeSession() {
   return null;
 }
 
-function sessionById(id) {
+export function sessionById(id) {
   for (var i = 0; i < db.sessions.length; i++) {
     if (db.sessions[i].id === id && !db.sessions[i].deletedAt) return db.sessions[i];
   }
@@ -208,7 +217,7 @@ function sessionById(id) {
 /* A correction is a new record that revises an older one, and the newest
  * record in the chain is what a reader sees. Resolving happens at read time,
  * so no committed line is ever rewritten. */
-function resolveLines(lines) {
+export function resolveLines(lines) {
   var byId = {};
   lines.forEach(function (line) { byId[line.id] = line; });
   var latest = {};
@@ -232,26 +241,26 @@ function resolveLines(lines) {
   return out;
 }
 
-function lineStamp(line) {
+export function lineStamp(line) {
   return String(line.createdAt || line.startedAt || '') + '|' + String(line.id || '');
 }
 
-function sessionLines(id) {
+export function sessionLines(id) {
   return resolveLines(db.lines.filter(function (l) { return l.sessionId === id; }));
 }
 
-function sessionQsos(id) {
+export function sessionQsos(id) {
   return db.qsos.filter(function (q) { return q.sessionId === id && !q.deletedAt; });
 }
 
-function sessionTitle(session) {
+export function sessionTitle(session) {
   if (session.myRefs && session.myRefs.length) {
     return session.myRefs.map(function (r) { return r.ref; }).join(' · ');
   }
   return 'Chase session';
 }
 
-function exportLabel(id) {
+export function exportLabel(id) {
   var at = db.exports[id];
   return at ? 'Exported ' + fmtStarted(at) : 'No export yet';
 }

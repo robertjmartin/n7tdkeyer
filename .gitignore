@@ -1,4 +1,5 @@
-# Test tooling (dev only — the app itself has no dependencies)
+# Build output and test tooling (dev only — the app itself has no dependencies)
+dist/
 node_modules/
 test-results/
 playwright-report/

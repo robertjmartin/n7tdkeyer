@@ -46,7 +46,7 @@ async function startSession(page, options) {
 /* save() is asynchronous and the page has no unload flush, so a reload can
  * outrun the write. Wait for the repository to drain before reloading. */
 async function awaitPersisted(page) {
-  await page.evaluate(() => (window.repo && window.repo.flush ? window.repo.flush() : null));
+  await page.evaluate(() => (window.__logger ? window.__logger.flush() : null));
 }
 
 async function composerFill(page, text) {
