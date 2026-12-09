@@ -485,6 +485,10 @@ export function audioFinish(reason) {
       renderAudioSurfaces();
     });
   } else {
+    /* The take belongs to a session that is no longer active: the new session
+     * must not inherit its chip, its playback bar or its span lookups. */
+    audioState.takes = [];
+    audioState.bytes = 0;
     renderAudioSurfaces();
   }
 

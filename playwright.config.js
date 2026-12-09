@@ -24,7 +24,14 @@ module.exports = defineConfig({
     trace: 'off',
     launchOptions: {
       executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
-      args: ['--no-sandbox']
+      /* Session audio needs a microphone. Chromium's fake input lets the audio
+       * tests record a real stream and save real chunks; the UI flags keep the
+       * permission prompt out of the way. No other test depends on a mic. */
+      args: [
+        '--no-sandbox',
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream'
+      ]
     }
   },
   webServer: {

@@ -9,9 +9,12 @@ Run the suite with `npm test` (domain, no browser), `npm run test:ui` (the real
 page in headless Chromium) or `npm run test:all`. Golden files are regenerated
 with `npm run test:update` and reviewed like code.
 
-`manual` means the rule is real but not automated yet (audio needs a fake device
-and recorded takes — plan item W0.4b). A `manual` rule still has to be walked by
-hand before a phase is called done.
+`manual` means the rule is real but not automated yet. A `manual` rule still has
+to be walked by hand before a phase is called done.
+
+Session audio runs on Chromium's fake microphone (`playwright.config.js`), so
+`audio.spec.js` records real takes without hardware. It covers the recording
+bookkeeping only; playback and span rules are still walked by hand.
 
 ## Boot
 
@@ -93,8 +96,11 @@ hand before a phase is called done.
 
 | Rule | Covered by |
 | --- | --- |
-| Recording never starts itself; the cell reads `No audio` until asked | manual |
-| A take is the recording between pauses, with its own id and zero | manual |
+| Recording never starts itself; the cell reads `No audio` until asked | `audio.spec.js` |
+| A take is the recording between pauses, with its own id and zero | `audio.spec.js` |
+| A take is stored in the audio database with its chunks, never in the log | `audio.spec.js` |
+| Leaving a session ends the take and the next session starts with no audio | `audio.spec.js` |
+| `Record session audio` off means the chip asks for nothing | `audio.spec.js` |
 | Every start, stop and unexpected end writes a notice line | manual |
 | RX and TX lines carry an `audio` span; `NT` and notices do not | manual |
 | A QSO carries one span per take it crossed | manual |
@@ -146,6 +152,7 @@ it fixed.
 | The transcript `<ol>` was `aria-live="polite"`, so every re-render re-announced up to 400 lines | The list is silent; one hidden status line speaks only the newest line | `a11y.spec.js` |
 | `navigator.storage.persist()` was never called, though `logger.md` requires it | Asked once per boot, reported in Diagnostics | `boot.spec.js › storage` |
 | No favicon, so every load logged a 404 | An empty `data:` icon | the UI suite runs with no console filter |
+| Leaving a session kept its take in memory, so the next session's chip read `Paused` and its playback bar offered the other session's audio | A take from a session that is no longer active is dropped from the working set | `audio.spec.js › leaving a session` |
 
 ## Known defects, still open
 
