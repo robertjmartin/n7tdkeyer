@@ -306,6 +306,10 @@ function saveLineEdit(applyToQso) {
       correction.audio = { take: line.audio.take, from: line.audio.from, to: line.audio.to };
     }
     db.lines.push(correction);
+    /* The correction is what the transcript now shows, so the selection moves
+     * to it: the pane keeps the text the operator just saved and the row keeps
+     * its highlight. The superseded record stays in the log, untouched. */
+    ui.selectedLineId = correction.id;
     ui.correctingId = null;
     if (applyToQso && correction.qsoId) rederiveLoggedQso(correction.qsoId);
     save();

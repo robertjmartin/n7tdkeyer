@@ -188,10 +188,10 @@ test('saving an edit appends a correction and refocuses the editor', async ({ pa
   await expect(page.locator('#transcript .line button.corrected')).toBeVisible();
   await expect(page.locator('#lineText')).toBeFocused();
 
-  /* Known defect, locked so it cannot change unnoticed: the selection still
-   * points at the superseded record, so the pane keeps showing the old text
-   * and the row loses its selected highlight. Fix deliberately (W2.4). */
-  await expect(page.locator('#lineText')).toHaveValue('KN7ABC 599');
+  /* The selection follows the correction, so the pane shows what was saved and
+   * the row keeps its highlight. */
+  await expect(page.locator('#transcript .line.is-selected')).toContainText('KN7ABC 599 AGN');
+  await expect(page.locator('#lineText')).toHaveValue('KN7ABC 599 AGN');
 });
 
 test('a note can be inserted after a line and saved in place', async ({ page }) => {
