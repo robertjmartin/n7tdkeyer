@@ -1,0 +1,6 @@
+# Test tooling (dev only — the app itself has no dependencies)
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+.last-run.json

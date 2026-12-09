@@ -1,0 +1,17 @@
+{
+  "name": "n7td-logger",
+  "private": true,
+  "version": "0.0.0",
+  "description": "N7TD CW logger — prototype and its behaviour safety net",
+  "scripts": {
+    "dev": "python3 -m http.server 8000 --directory prototype",
+    "test": "node --test test/domain",
+    "test:update": "UPDATE_GOLDEN=1 node --test test/domain",
+    "test:ui": "playwright test",
+    "test:all": "npm test && npm run test:ui",
+    "check": "for f in prototype/js/*.js; do node --check \"$f\" || exit 1; done"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

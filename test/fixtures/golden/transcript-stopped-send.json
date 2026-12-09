@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-09T12:00:00.000Z",
+  "session": {
+    "id": "ses-pota",
+    "activities": [
+      "POTA"
+    ],
+    "myCall": "N7TD",
+    "myRefs": [
+      {
+        "type": "POTA",
+        "ref": "K-1234"
+      }
+    ],
+    "startedAt": "2026-12-09T14:00:00.000Z",
+    "notes": null,
+    "createdAt": "2026-12-09T14:00:00.000Z",
+    "updatedAt": "2026-12-09T14:00:00.000Z",
+    "deletedAt": null
+  },
+  "qsos": [],
+  "lines": [
+    {
+      "id": "s-1",
+      "sessionId": "ses-pota",
+      "qsoId": null,
+      "startedAt": "2026-12-09T16:30:00.000Z",
+      "endedAt": "2026-12-09T16:30:00.000Z",
+      "dir": "rx",
+      "src": "typed",
+      "text": "CQ TEST DE N7TD",
+      "band": "20m",
+      "freqKhz": 14063
+    },
+    {
+      "id": "s-2",
+      "sessionId": "ses-pota",
+      "qsoId": null,
+      "startedAt": "2026-12-09T16:30:10.000Z",
+      "endedAt": "2026-12-09T16:30:10.000Z",
+      "dir": "tx",
+      "src": "macro",
+      "text": "CQ TEST",
+      "band": "20m",
+      "freqKhz": 14063,
+      "queued": "CQ TEST CQ TEST DE N7TD N7TD",
+      "aborted": true
+    },
+    {
+      "id": "s-3",
+      "sessionId": "ses-pota",
+      "qsoId": null,
+      "startedAt": "2026-12-09T16:30:20.000Z",
+      "endedAt": "2026-12-09T16:30:20.000Z",
+      "dir": "notice",
+      "src": "typed",
+      "text": "Send stopped · 18 of 27 characters unkeyed",
+      "band": "20m",
+      "freqKhz": 14063
+    }
+  ]
+}

@@ -16,6 +16,29 @@ Serve it rather than opening `index.html` as a file: IndexedDB (the local log
 store) is restricted on `file://` origins in most browsers. No build step and no
 runtime dependencies are needed.
 
+## Behaviour tests
+
+From the repository root (dev tooling only — the prototype still has no runtime
+dependencies):
+
+```sh
+npm install          # once: Playwright's test runner
+npm test             # domain: parsing, derivation, ADIF, corrections (no browser)
+npm run test:ui      # the real page in headless Chromium: keyboard, focus, Keyer
+npm run test:all     # both
+```
+
+`npm test` loads the prototype's own `js/` files into a Node VM, so it tests the
+shipped code rather than a copy. ADIF and sidecar output is compared byte for
+byte against `test/fixtures/golden/`; regenerate deliberately with
+`npm run test:update` and review the diff.
+
+`npm run test:ui` starts its own static server on port 8137 and drives
+`/usr/bin/chromium` (override with `CHROMIUM_PATH`). It covers the rules in
+[`../docs/behavior-checklist.md`](../docs/behavior-checklist.md): the composer,
+arrows into and out of review, the caret, saves, screen keys, persistence across
+a reload, and a full send over the simulated Keyer.
+
 ## Headless browser testing
 
 This is the setup for exercising the real page (including IndexedDB) on the

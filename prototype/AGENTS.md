@@ -62,3 +62,7 @@ The interface should stay quiet and let the log be the content.
 - State of the log lives in IndexedDB via `js/state.js`; render through the
   existing modules rather than adding parallel paths.
 - `README.md` covers running the page and headless Chromium screenshots.
+- The behaviour suite lives at the repo root: `npm test` (domain, no browser)
+  and `npm run test:ui` (the real page). It must stay green, and
+  `docs/behavior-checklist.md` is the list of rules it protects. A change that
+  needs a checklist rule to move is a design change, not a refactor.

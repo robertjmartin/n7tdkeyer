@@ -1,0 +1,38 @@
+{
+  "call": "KN7ABC",
+  "rstSentRaw": "599",
+  "rstSent": "599",
+  "rstSentSource": {
+    "lineId": "l-2",
+    "ts": "2026-12-09T14:00:30.000Z",
+    "dir": "tx",
+    "opener": false,
+    "label": null
+  },
+  "rstRcvdRaw": "579",
+  "rstRcvd": "579",
+  "rstRcvdSource": {
+    "lineId": "l-3",
+    "ts": "2026-12-09T14:00:45.000Z",
+    "dir": "rx",
+    "opener": false,
+    "label": null
+  },
+  "theirState": "AZ",
+  "theirStateSource": {
+    "lineId": "l-3",
+    "ts": "2026-12-09T14:00:45.000Z",
+    "dir": "rx",
+    "opener": false,
+    "label": null
+  },
+  "theirGrid": "DM42",
+  "theirGridSource": {
+    "lineId": "l-3",
+    "ts": "2026-12-09T14:00:45.000Z",
+    "dir": "rx",
+    "opener": false,
+    "label": null
+  },
+  "theirRefs": []
+}
