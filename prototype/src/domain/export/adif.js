@@ -62,7 +62,11 @@ export function adifRecord(qso, session, myRef, refsForRecord) {
   out.push(adifField('GRIDSQUARE', qso.theirGrid));
   out.push(adifField('NAME', qso.name));
   out.push(adifField('QTH', qso.qth));
-  out.push(adifField('COMMENT', qso.comment));
+  var comment = qso.comment;
+  if (session.practice) {
+    comment = comment ? comment + ' · simulated (practice mode)' : 'simulated (practice mode)';
+  }
+  out.push(adifField('COMMENT', comment));
 
   if (myRef) {
     out.push(adifField('MY_SIG', myRef.type));

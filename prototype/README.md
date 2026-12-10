@@ -56,6 +56,10 @@ src/
   domain/format.js            formatting, escaping, ids, clone
 ```
 
+The layer rule, the boot sequence, the action → effect → render path and the
+module-by-module responsibilities are in
+[`../docs/app-structure.md`](../docs/app-structure.md).
+
 ## Behaviour tests
 
 From the repository root (dev tooling only — the prototype still has no runtime

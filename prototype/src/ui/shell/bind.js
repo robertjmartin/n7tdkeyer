@@ -7,6 +7,7 @@ import { bindSessions } from '../screens/sessions/bind.js';
 import { bindLog } from '../screens/log/bind.js';
 import { bindSettingsControls } from '../screens/settings/bind.js';
 import { bindDiagnostics } from '../screens/diagnostics/bind.js';
+import { bindPractice } from '../screens/practice/bind.js';
 
 /* N7TD Logger — the one place event binding starts.
  * Shell chrome (tabs, jump links, paddle mute) plus the key map and each
@@ -31,4 +32,5 @@ export function bindGlobalEvents() {
   bindLog();
   bindSettingsControls();
   bindDiagnostics();
+  bindPractice();
 }

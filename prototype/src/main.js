@@ -5,6 +5,7 @@
 import './app.js';
 import { subscribe } from './app/store.js';
 import { audioState } from './audio.js';
+import { practiceState } from './app/practice.js';
 import { db, repo, save } from './state.js';
 import { renderCounts, resetRenderCounts, runEffects } from './ui/shell/render.js';
 
@@ -14,6 +15,7 @@ subscribe(runEffects);
 window.__logger = {
   get db() { return db; },
   get audioState() { return audioState; },
+  get practiceState() { return practiceState; },
   repo: repo,
   save: save,
   flush: function () { return repo.flush(); },

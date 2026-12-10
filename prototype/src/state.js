@@ -17,7 +17,7 @@ import { $ } from './ui/dom.js';
 export { db, ui, status };
 
 export const LEGACY_KEY = 'n7td-logger-prototype-v1';
-export const SCREENS = ['operate', 'sessions', 'log', 'settings', 'diagnostics'];
+export const SCREENS = ['operate', 'sessions', 'log', 'practice', 'settings', 'diagnostics'];
 export const MACRO_LABELS = ['CQ', '599 BK', 'TU QRZ', '73', 'QRL?', 'AGN?', 'QRS', 'QSY'];
 
 export const repo = new LoggerRepository();

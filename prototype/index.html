@@ -18,6 +18,7 @@
       <button type="button" class="tab" data-screen="operate">Operate</button>
       <button type="button" class="tab" data-screen="sessions">Sessions</button>
       <button type="button" class="tab" data-screen="log">Log</button>
+      <button type="button" class="tab" data-screen="practice">Practice</button>
       <button type="button" class="tab" data-screen="settings">Settings</button>
       <button type="button" class="tab" data-screen="diagnostics">Diagnostics</button>
     </nav>
@@ -55,6 +56,8 @@
         <div class="playback" id="playbackBar" hidden></div>
 
         <div class="qso-bar" id="qsoBar" hidden></div>
+
+        <div class="practice-strip" id="practiceStrip" hidden></div>
 
         <div class="line-pane" id="linePane" hidden aria-label="Selected transcript line"></div>
 
@@ -141,6 +144,57 @@
           </table>
         </div>
         <p class="empty-note" id="logEmpty" hidden>No QSOs match. Every transcript line is still there — CQ chatter is never exported.</p>
+      </div>
+    </section>
+
+    <!-- ============================ PRACTICE =========================== -->
+    <section class="screen scroll" id="screen-practice" data-screen="practice" aria-label="Practice">
+      <div class="screen-head">
+        <div>
+          <h1>Practice</h1>
+          <p class="muted">A simulated pileup. Your TX goes through the Keyer; the replies are browser audio.</p>
+        </div>
+      </div>
+
+      <div class="card" id="practiceSetup">
+        <div class="card-head"><h2>Run</h2><span class="badge" id="practiceBadge">idle</span></div>
+        <div class="grid2">
+          <label class="field"><span>Activity</span>
+            <select id="pActivity">
+              <option value="POTA">POTA</option>
+              <option value="SOTA">SOTA</option>
+            </select>
+          </label>
+          <label class="field"><span>Format</span>
+            <select id="pFormat">
+              <option value="minimal">minimal — 559 559 BK</option>
+              <option value="standard">standard — GA UR 559 559 BK</option>
+              <option value="chatty">chatty — name and QTH</option>
+            </select>
+          </label>
+          <label class="field"><span>My call</span><input id="pCall" maxlength="12" spellcheck="false"></label>
+          <label class="field"><span>My ref</span><input id="pRef" spellcheck="false" placeholder="K-1234"></label>
+        </div>
+        <div class="slider-row"><strong>Pileup</strong><input type="range" id="pPileup" min="1" max="6" value="1"><span class="val" id="pPileupVal">1</span></div>
+        <div class="slider-row"><strong>Pool</strong><input type="range" id="pPool" min="1" max="24" value="8"><span class="val" id="pPoolVal">8</span></div>
+        <div class="slider-row"><strong>Speed min</strong><input type="range" id="pSpeedMin" min="5" max="40" value="15"><span class="val" id="pSpeedMinVal">15 WPM</span></div>
+        <div class="slider-row"><strong>Speed max</strong><input type="range" id="pSpeedMax" min="5" max="40" value="25"><span class="val" id="pSpeedMaxVal">25 WPM</span></div>
+        <div class="slider-row"><strong>Pitch min</strong><input type="range" id="pPitchMin" min="300" max="1000" step="10" value="500"><span class="val" id="pPitchMinVal">500 Hz</span></div>
+        <div class="slider-row"><strong>Pitch max</strong><input type="range" id="pPitchMax" min="300" max="1000" step="10" value="800"><span class="val" id="pPitchMaxVal">800 Hz</span></div>
+        <div class="slider-row"><strong>Patience</strong><input type="range" id="pPatience" min="5" max="120" value="20"><span class="val" id="pPatienceVal">20 s</span></div>
+        <div class="form-actions">
+          <button type="button" class="btn primary" id="btnPracticeStart">Start practice</button>
+        </div>
+      </div>
+
+      <div class="card" id="practiceRun" hidden>
+        <div class="card-head"><h2>Run</h2><span class="badge active" id="practiceRunBadge">live</span></div>
+        <p class="muted" id="practiceRunFacts">—</p>
+        <div class="form-actions">
+          <button type="button" class="btn" id="btnPracticeStop">Stop</button>
+          <button type="button" class="btn ghost" id="btnPracticeAgain" hidden>Start another</button>
+        </div>
+        <div id="practiceSummary"></div>
       </div>
     </section>
 

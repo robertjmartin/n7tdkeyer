@@ -34,5 +34,7 @@
     "opener": false,
     "label": null
   },
+  "theirName": null,
+  "theirQth": null,
   "theirRefs": []
 }

@@ -45,7 +45,19 @@ export const DEFAULT_SETTINGS = {
   txColor: '#1b4e97',
   rxColor: '#125837',
   ntColor: '#7b7361',
-  macros: DEFAULT_MACROS
+  macros: DEFAULT_MACROS,
+  practice: {
+    activity: 'POTA',
+    myRef: 'K-1234',
+    format: 'standard',
+    pileup: 1,
+    poolSize: 8,
+    speedMin: 15,
+    speedMax: 25,
+    pitchMin: 500,
+    pitchMax: 800,
+    patienceSec: 20
+  }
 };
 
 export const COLOR_KEYS = ['qsoBg', 'txColor', 'rxColor', 'ntColor'];
@@ -53,6 +65,41 @@ export const COLOR_VARS = { qsoBg: '--qso-bg', txColor: '--tx-text', rxColor: '-
 
 export function safeColor(value, fallback) {
   return /^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value).toLowerCase() : fallback;
+}
+
+function clampInt(value, min, max, fallback) {
+  var number = Number(value);
+  if (!isFinite(number)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(number)));
+}
+
+/* The practice run's controls are stored with the settings, so a run starts
+ * with the ranges the operator last chose. */
+export function normalizePractice(raw) {
+  var p = raw && typeof raw === 'object' ? raw : {};
+  var out = {
+    activity: p.activity === 'SOTA' ? 'SOTA' : 'POTA',
+    myRef: typeof p.myRef === 'string' && p.myRef.trim() ? p.myRef.trim().toUpperCase() : 'K-1234',
+    format: ['minimal', 'standard', 'chatty'].indexOf(p.format) >= 0 ? p.format : 'standard',
+    pileup: clampInt(p.pileup, 1, 6, 1),
+    poolSize: clampInt(p.poolSize, 1, 24, 8),
+    speedMin: clampInt(p.speedMin, 5, 40, 15),
+    speedMax: clampInt(p.speedMax, 5, 40, 25),
+    pitchMin: clampInt(p.pitchMin, 300, 1000, 500),
+    pitchMax: clampInt(p.pitchMax, 300, 1000, 800),
+    patienceSec: clampInt(p.patienceSec, 5, 120, 20)
+  };
+  if (out.speedMin > out.speedMax) {
+    var speed = out.speedMin;
+    out.speedMin = out.speedMax;
+    out.speedMax = speed;
+  }
+  if (out.pitchMin > out.pitchMax) {
+    var pitch = out.pitchMin;
+    out.pitchMin = out.pitchMax;
+    out.pitchMax = pitch;
+  }
+  return out;
 }
 
 export function freshDb() {
@@ -71,7 +118,12 @@ export function freshDb() {
 export function normalizeDb(raw) {
   var db = freshDb();
   if (!raw || typeof raw !== 'object') return db;
-  if (Array.isArray(raw.sessions)) db.sessions = raw.sessions;
+  if (Array.isArray(raw.sessions)) {
+    db.sessions = raw.sessions.map(function (session) {
+      if (!session || !session.practice) return session;
+      return Object.assign({}, session, { practice: true });
+    });
+  }
   if (Array.isArray(raw.qsos)) db.qsos = raw.qsos;
   if (Array.isArray(raw.lines)) {
     db.lines = raw.lines.filter(function (l) {
@@ -107,6 +159,7 @@ export function normalizeDb(raw) {
       while (list.length < 8) list.push('');
       db.settings.macros[activity] = list.slice(0, 8);
     });
+    db.settings.practice = normalizePractice(db.settings.practice);
   }
   db.activeSessionId = raw.activeSessionId || null;
   db.exports = raw.exports && typeof raw.exports === 'object' ? raw.exports : {};

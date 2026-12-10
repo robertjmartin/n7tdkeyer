@@ -88,6 +88,17 @@ export function findGrid(text) {
   return null;
 }
 
+/* The token after NAME or QTH, when it is a word rather than a state, a
+ * report or a ref. `QTH DENVER CO` gives DENVER, not CO. */
+export function valueAfter(text, key) {
+  var tokens = tokenize(text);
+  var at = tokens.indexOf(String(key || '').toUpperCase());
+  if (at < 0 || at + 1 >= tokens.length) return null;
+  var next = tokens[at + 1];
+  if (STATES.has(next) || REPORT_RE.test(next) || refType(next)) return null;
+  return next;
+}
+
 export function parseTheirRefs(text, myRefs) {
   var mine = new Set((myRefs || []).map(function (r) { return String(r.ref || '').toUpperCase(); }));
   var out = [];
@@ -136,6 +147,8 @@ export function deriveQso(opener, after, session) {
   var theirStateSource = null;
   var theirGrid = null;
   var theirGridSource = null;
+  var theirName = null;
+  var theirQth = null;
 
   function collectRefs(line) {
     parseTheirRefs(line.text, myRefs).forEach(function (r) {
@@ -153,6 +166,10 @@ export function deriveQso(opener, after, session) {
   }
 
   (after || []).forEach(function (line) {
+    /* Practice writes a heard-but-uncopied reply back as an RX line so the
+     * transcript can show it; it was never copied, so it says nothing about
+     * what the operator received. */
+    if (line.missed) return;
     if (line.dir === 'tx' && !rstSentRaw) {
       var sent = findReport(line.text);
       if (sent) {
@@ -187,6 +204,9 @@ export function deriveQso(opener, after, session) {
           theirStateSource = source(line, opener);
         }
       }
+
+      if (!theirName) theirName = valueAfter(line.text, 'NAME');
+      if (!theirQth) theirQth = valueAfter(line.text, 'QTH');
     }
   });
 
@@ -204,6 +224,8 @@ export function deriveQso(opener, after, session) {
     theirStateSource: theirStateSource,
     theirGrid: theirGrid,
     theirGridSource: theirGridSource,
+    theirName: theirName,
+    theirQth: theirQth,
     theirRefs: refs
   };
 }

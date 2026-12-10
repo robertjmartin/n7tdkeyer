@@ -422,6 +422,35 @@ td .clip { font-size: .68rem; color: var(--muted); margin-top: .12rem; }
 /* Aborted before it was sent: the rest of a stopped send, not a queue. */
 .line.dir-tx .text .unsent { color: #c0503f; }
 .line.dir-rx .text { color: var(--rx-text); }
+/* Practice copy marks: red is what was copied wrongly, blue is what was
+   actually sent, amber is what was invented. */
+.line .text .copy-wrong {
+  color: var(--danger);
+  text-decoration: line-through;
+  text-decoration-thickness: .09em;
+}
+.line .text .copy-right {
+  color: var(--tx-text);
+  font-weight: 700;
+  background: rgba(27, 78, 151, .1);
+  border-radius: .15rem;
+  padding: 0 .1rem;
+}
+.line .text .copy-extra {
+  color: var(--warn);
+  text-decoration: line-through;
+  text-decoration-thickness: .09em;
+}
+/* A token that was sent but not copied: the same blue chip the transcript
+   uses for the token that was actually sent, in brackets because it is absent
+   from what the operator typed. */
+.line .text .copy-missing {
+  color: var(--tx-text);
+  font-weight: 700;
+  background: rgba(27, 78, 151, .1);
+  border-radius: .15rem;
+  padding: 0 .1rem;
+}
 .line.dir-nt .text { color: var(--nt-text); font-style: italic; }
 /* A notice is the app explaining itself: no gutter label, no source tag. */
 .line.dir-notice .text { color: var(--nt-text); font-style: italic; }
@@ -885,4 +914,41 @@ td.actions-cell .btn { padding: .24rem .45rem; font-size: .74rem; }
   .session-row { align-items: flex-start; }
   .session-notes { flex-direction: column; align-items: stretch; }
   .take-row { grid-template-columns: 4.2rem minmax(0, 1fr); }
+}
+
+/* --------------------------------- practice -------------------------------- */
+
+.practice-strip {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  padding: .3rem .55rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: .44rem;
+  background: var(--surface-2);
+  font-size: .78rem;
+  color: var(--muted);
+}
+.practice-strip[hidden] { display: none; }
+.ps-title { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.ps-state { color: var(--ink); font-weight: 600; }
+.ps-clock { font-family: var(--mono); color: var(--warn); }
+.ps-note { color: var(--warn); }
+.ps-heard { font-family: var(--mono); }
+.ps-check { font-family: var(--mono); color: var(--ink); }
+.ps-miss {
+  font-family: var(--mono);
+  font-size: .72rem;
+  padding: .02rem .3rem;
+  border-radius: .25rem;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+/* A missed token keeps the transcript's chip: blue background, blue text. */
+.ps-miss.is-missing {
+  background: rgba(27, 78, 151, .1);
+  color: var(--tx-text);
+  font-weight: 700;
 }

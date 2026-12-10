@@ -16,7 +16,8 @@ export const SCREEN_BY_CODE = {
   Digit2: 'sessions',
   Digit3: 'log',
   Digit4: 'settings',
-  Digit5: 'diagnostics'
+  Digit5: 'diagnostics',
+  Digit6: 'practice'
 };
 
 export function bindKeyboard() {

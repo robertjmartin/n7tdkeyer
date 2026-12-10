@@ -18,6 +18,7 @@ import { renderSettings } from '../../settings.js';
 import { save, toast } from '../../state.js';
 import { renderTranscript, renderTranscriptSelection } from '../../transcript.js';
 import { renderAudioSettings, renderPlaybackBar } from '../audio-panel.js';
+import { renderPractice, renderPracticeStrip } from '../screens/practice/render.js';
 
 const RENDER = {
   operate: function () {
@@ -25,6 +26,7 @@ const RENDER = {
     renderTranscript();
     renderPlaybackBar();
     renderLinePane(true);
+    renderPracticeStrip();
   },
   sessions: renderSessions,
   log: renderLog,
@@ -39,7 +41,9 @@ const RENDER = {
   macros: renderMacros,
   linePane: function () { renderLinePane(true); },
   playbackBar: renderPlaybackBar,
-  audioSettings: renderAudioSettings
+  audioSettings: renderAudioSettings,
+  practice: renderPractice,
+  practiceStrip: renderPracticeStrip
 };
 
 const FOCUS = {

@@ -2,6 +2,8 @@ import { activeSession, findLineById, isOpener, openQso, sessionLines } from './
 import { repaint } from './app/actions/ui.js';
 import { audioRxSpan, lineHasAudio } from './audio.js';
 import { txInkHtml } from './ui/components/tx-ink.js';
+import { copyInkHtml, missedInkHtml } from './ui/components/copy-ink.js';
+import { copyCheckFor } from './app/practice-checks.js';
 import { resetPill } from './operate.js';
 import { commitLine as commitLineAction } from './app/actions/line.js';
 import { addLine } from './app/actions/log.js';
@@ -126,6 +128,7 @@ export function renderTranscript() {
     li.dataset.lineId = line.id;
     if (opener) li.classList.add('is-opener');
     if (line.dir === 'notice') li.classList.add('is-notice');
+    if (line.missed) li.classList.add('is-missed');
     if (line.revises) li.classList.add('is-corrected');
     if (lineHasAudio(line)) li.classList.add('has-audio');
     if (line.id === ui.cursorLineId) li.classList.add('is-cursor');
@@ -148,14 +151,16 @@ export function renderTranscript() {
 
     var text = document.createElement('span');
     text.className = 'text';
-    if (line.dir === 'tx' && line.queued) {
-      text.innerHTML = txInkHtml(line);
-    } else {
-      text.textContent = line.text;
-    }
+    var check = line.dir === 'rx' ? copyCheckFor(line.id) : null;
+    var html = null;
+    if (line.dir === 'tx' && line.queued) html = txInkHtml(line);
+    else if (line.missed) html = missedInkHtml(line.text);
+    else if (check) html = copyInkHtml(line.text, check);
+    if (html == null) text.textContent = line.text;
+    else text.innerHTML = html;
     if (line.revises && correctionRoot(line)) {
       var was = correctionRoot(line);
-      text.innerHTML = esc(line.text) +
+      text.innerHTML = (html == null ? esc(line.text) : html) +
         ' <button type="button" class="corrected" data-was="' + esc(line.id) + '" title="Show what was first heard">corrected</button>' +
         '<span class="was" hidden>was: ' + esc(was.text) + '</span>';
     }

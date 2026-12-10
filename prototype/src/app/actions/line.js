@@ -89,6 +89,8 @@ function rederiveQso(state, qsoId) {
     rstSent: derived.rstSent,
     theirState: derived.theirState,
     theirGrid: derived.theirGrid,
+    name: derived.theirName || null,
+    qth: derived.theirQth || null,
     theirRefs: derived.theirRefs.map(function (ref) {
       return { type: ref.type, ref: ref.ref };
     }),

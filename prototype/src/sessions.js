@@ -23,7 +23,9 @@ export function renderSessions() {
   if (session) {
     activeWrap.innerHTML =
       '<article class="session-card">' +
-        '<div class="session-top"><div><span class="badge active">Active</span> <strong>' + esc(sessionTitle(session)) + '</strong></div>' +
+        '<div class="session-top"><div><span class="badge active">Active</span> ' +
+          (session.practice ? '<span class="badge">Practice</span> ' : '') +
+          '<strong>' + esc(sessionTitle(session)) + '</strong></div>' +
           '<span class="muted small">Started ' + esc(fmtStarted(session.startedAt)) + '</span></div>' +
         '<div class="session-facts">' +
           '<span>Activities <b>' + esc((session.activities || []).join(' · ')) + '</b></span>' +
@@ -53,7 +55,8 @@ export function renderSessions() {
       var qsos = sessionQsos(s.id).length;
       var armed = ui.deleteArm && ui.deleteArm.id === s.id;
       html += '<article class="session-row">' +
-        '<div class="session-main"><div class="session-title">' + esc(sessionTitle(s)) + '</div>' +
+        '<div class="session-main"><div class="session-title">' +
+          (s.practice ? '<span class="badge">Practice</span> ' : '') + esc(sessionTitle(s)) + '</div>' +
           '<div class="session-facts">' +
             '<span>Activities <b>' + esc((s.activities || []).join(' · ')) + '</b></span>' +
             '<span>Started ' + esc(fmtStarted(s.startedAt)) + '</span>' +

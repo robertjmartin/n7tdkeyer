@@ -226,7 +226,9 @@ export function audioOffsetNow() {
 
 export function audioStart() {
   var session = activeSession();
-  if (!session || !db.settings.recordAudio) return Promise.resolve(false);
+  /* A practice session never records: the simulated RX is browser audio and
+   * must not be captured into session audio. */
+  if (!session || session.practice || !db.settings.recordAudio) return Promise.resolve(false);
   /* Leaving a recording session and entering the next one overlap while the
    * old take is stopping; the new take starts as soon as it has. */
   if (recorder.status === 'stopping') {
